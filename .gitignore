@@ -1,0 +1,18 @@
+# XcodeGen output (run `xcodegen generate`)
+*.xcodeproj/
+
+# Xcode / SwiftPM
+xcuserdata/
+DerivedData/
+build/
+.build/
+.swiftpm/
+*.xcresult
+*.xcuserstate
+
+# macOS
+.DS_Store
+
+# Local secrets / signing
+*.mobileprovision
+*.p12
