@@ -1,4 +1,6 @@
 import ARKit
+import Foundation
+import QuartzCore
 import RealityKit
 import simd
 import SwiftUI

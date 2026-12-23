@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 /// Non-interactive, full-screen viewfinder guides. Vision coordinates are converted
