@@ -16,6 +16,7 @@ import Vision
 /// tells overlays to flip X.
 struct SceneAnalyzer: Sendable {
     private let lightingAnalyzer = LightingAnalyzer()
+    private let compositionAnalyzer = CompositionAnalyzer()
 
     init() {}
 
@@ -43,10 +44,19 @@ struct SceneAnalyzer: Sendable {
             orientation: orientation,
             inputFaces: rectangleFaces
         )
-        let faces = Self.makeFaceInfos(rectangles: rectangleFaces, landmarks: landmarkFaces)
+        let faces = Self.makeFaceInfos(
+            rectangles: rectangleFaces,
+            landmarks: landmarkFaces,
+            imageSize: imageSize
+        )
 
         // Body pose for up to a handful of people.
         let poses = await Self.detectPoses(in: pixelBuffer, orientation: orientation)
+
+        // Surroundings: Apple Vision image classification labels, mapped to the
+        // environment and outfit buckets shared with the trained pose ranker.
+        let classificationLabels = await Self.classifySurroundings(in: pixelBuffer, orientation: orientation)
+        let surroundings = SurroundingsClassifier.classify(observations: classificationLabels)
 
         let primaryFace = faces.first
         let primaryPose = poses.first
@@ -108,6 +118,21 @@ struct SceneAnalyzer: Sendable {
         }
         let compositionScore = SceneClassifier.compositionScore(box: compositionBox, targetHeight: targetHeight)
 
+        // Composition: leading lines, vanishing point, symmetry, natural frame, open
+        // side and the brightest area of the frame.
+        let compositionSubjectBox: VisionRect?
+        switch intent {
+        case .portraitCloseup:
+            compositionSubjectBox = primaryFace?.boundingBox ?? primaryPose?.boundingBox
+        default:
+            compositionSubjectBox = primaryPose?.boundingBox ?? primaryFace?.boundingBox
+        }
+        let composition = compositionAnalyzer.analyze(
+            pixelBuffer: pixelBuffer,
+            subjectBox: compositionSubjectBox,
+            labels: surroundings.labels
+        )
+
         // Optional depth-assisted 3D pose when the active format (or a LiDAR/TrueDepth
         // camera) makes it available. The pipeline calls this only on every Nth frame.
         var pose3D: Pose3DInsight?
@@ -115,7 +140,7 @@ struct SceneAnalyzer: Sendable {
             pose3D = await Self.detectPose3D(in: pixelBuffer, orientation: orientation)
         }
 
-        return SceneSnapshot(
+        var snapshot = SceneSnapshot(
             timestamp: CACurrentMediaTime(),
             imageSize: imageSize,
             isMirrored: isMirrored,
@@ -127,8 +152,12 @@ struct SceneAnalyzer: Sendable {
             lighting: lighting,
             intent: intent,
             compositionScore: compositionScore,
-            pose3D: pose3D
+            pose3D: pose3D,
+            surroundings: surroundings,
+            composition: composition
         )
+        snapshot.gaze = GazeAdvisor.insight(snapshot: snapshot)
+        return snapshot
     }
 
     // MARK: - Vision requests
@@ -139,6 +168,18 @@ struct SceneAnalyzer: Sendable {
     ) async -> [FaceObservation] {
         do {
             let request = DetectFaceRectanglesRequest()
+            return try await request.perform(on: pixelBuffer, orientation: orientation)
+        } catch {
+            return []
+        }
+    }
+
+    private static func classifySurroundings(
+        in pixelBuffer: CVPixelBuffer,
+        orientation: CGImagePropertyOrientation
+    ) async -> [ClassificationObservation] {
+        do {
+            let request = ClassifyImageRequest()
             return try await request.perform(on: pixelBuffer, orientation: orientation)
         } catch {
             return []
@@ -242,7 +283,8 @@ struct SceneAnalyzer: Sendable {
 
     private static func makeFaceInfos(
         rectangles: [FaceObservation],
-        landmarks: [FaceObservation]
+        landmarks: [FaceObservation],
+        imageSize: CGSize
     ) -> [FaceInfo] {
         let source: [FaceObservation]
         if rectangles.isEmpty {
@@ -275,6 +317,15 @@ struct SceneAnalyzer: Sendable {
                 }
             }
 
+            var eyes: FaceEyes?
+            if hasLandmarks, let faceLandmarks = angleSource.landmarks {
+                eyes = makeFaceEyes(
+                    from: faceLandmarks,
+                    box: angleSource.boundingBox.cgRect,
+                    imageSize: imageSize
+                )
+            }
+
             return FaceInfo(
                 id: index,
                 boundingBox: rawBox.clamped(),
@@ -282,9 +333,102 @@ struct SceneAnalyzer: Sendable {
                 pitchDegrees: degrees(angleSource.pitch),
                 rollDegrees: degrees(angleSource.roll),
                 confidence: face.confidence,
-                hasLandmarks: hasLandmarks
+                hasLandmarks: hasLandmarks,
+                eyes: eyes
             )
         }
+    }
+
+    /// Extracts eye centers, pupils, openness and a coarse gaze offset from Vision's
+    /// 2D face landmarks. Landmark points are normalized to the face bounding box.
+    private static func makeFaceEyes(
+        from landmarks: FaceObservation.Landmarks2D,
+        box: CGRect,
+        imageSize: CGSize
+    ) -> FaceEyes? {
+        let leftPoints = imagePoints(landmarks.leftEye.points, in: box)
+        let rightPoints = imagePoints(landmarks.rightEye.points, in: box)
+        guard let leftCenter = centroid(leftPoints), let rightCenter = centroid(rightPoints) else {
+            return nil
+        }
+        let leftPupil = centroid(imagePoints(landmarks.leftPupil.points, in: box))
+        let rightPupil = centroid(imagePoints(landmarks.rightPupil.points, in: box))
+
+        let leftShape = eyeShape(leftPoints, imageSize: imageSize)
+        let rightShape = eyeShape(rightPoints, imageSize: imageSize)
+        let averageAspect = (leftShape.aspect + rightShape.aspect) / 2.0
+        let openness = min(max((averageAspect - 0.10) / 0.28, 0), 1)
+
+        var horizontalGaps: [Double] = []
+        var verticalGaps: [Double] = []
+        if let leftPupil, leftShape.widthPixels > 0.0001 {
+            horizontalGaps.append(Double(leftPupil.x - leftCenter.x) / (leftShape.widthPixels * 0.5))
+            verticalGaps.append(Double(leftPupil.y - leftCenter.y) / max(leftShape.heightPixels, leftShape.widthPixels * 0.18))
+        }
+        if let rightPupil, rightShape.widthPixels > 0.0001 {
+            horizontalGaps.append(Double(rightPupil.x - rightCenter.x) / (rightShape.widthPixels * 0.5))
+            verticalGaps.append(Double(rightPupil.y - rightCenter.y) / max(rightShape.heightPixels, rightShape.widthPixels * 0.18))
+        }
+        let gazeX = clampDouble(average(horizontalGaps), -1, 1)
+        let gazeY = clampDouble(average(verticalGaps), -1, 1)
+        let pupilsMissing = leftPupil == nil && rightPupil == nil
+        let isClosed = openness < 0.12 || (pupilsMissing && openness < 0.25)
+
+        return FaceEyes(
+            leftCenter: leftCenter,
+            rightCenter: rightCenter,
+            leftPupil: leftPupil,
+            rightPupil: rightPupil,
+            openness: openness,
+            gazeX: gazeX,
+            gazeY: gazeY,
+            isClosed: isClosed
+        )
+    }
+
+    private static func imagePoints(_ points: [NormalizedPoint], in box: CGRect) -> [CGPoint] {
+        points.map { point in
+            CGPoint(
+                x: box.minX + CGFloat(point.x) * box.width,
+                y: box.minY + CGFloat(point.y) * box.height
+            )
+        }
+    }
+
+    private static func centroid(_ points: [CGPoint]) -> CGPoint? {
+        guard !points.isEmpty else { return nil }
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        for point in points {
+            x += point.x
+            y += point.y
+        }
+        let count = CGFloat(points.count)
+        return CGPoint(x: x / count, y: y / count)
+    }
+
+    private static func eyeShape(_ points: [CGPoint], imageSize: CGSize) -> (widthPixels: Double, heightPixels: Double, aspect: Double) {
+        guard let first = points.first else { return (0, 0, 0) }
+        var minX = first.x, maxX = first.x, minY = first.y, maxY = first.y
+        for point in points {
+            minX = min(minX, point.x)
+            maxX = max(maxX, point.x)
+            minY = min(minY, point.y)
+            maxY = max(maxY, point.y)
+        }
+        let widthPixels = Double(maxX - minX) * Double(max(imageSize.width, 1))
+        let heightPixels = Double(maxY - minY) * Double(max(imageSize.height, 1))
+        let aspect = heightPixels / max(widthPixels, 0.0001)
+        return (widthPixels, heightPixels, aspect)
+    }
+
+    private static func average(_ values: [Double]) -> Double {
+        guard !values.isEmpty else { return 0 }
+        return values.reduce(0, +) / Double(values.count)
+    }
+
+    private static func clampDouble(_ value: Double, _ low: Double, _ high: Double) -> Double {
+        min(max(value, low), high)
     }
 
     private static func degrees(_ angle: Measurement<UnitAngle>) -> Double {

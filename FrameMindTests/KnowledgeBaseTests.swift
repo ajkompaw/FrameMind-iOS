@@ -9,8 +9,50 @@ final class KnowledgeBaseTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(knowledge.sources.count, 8)
         XCTAssertGreaterThanOrEqual(knowledge.datasetEvidence.count, 4)
         XCTAssertEqual(knowledge.looks.count, 13)
-        XCTAssertGreaterThanOrEqual(knowledge.poses.count, 9)
+        XCTAssertGreaterThanOrEqual(knowledge.poses.count, 25)
         XCTAssertGreaterThanOrEqual(knowledge.aestheticIdeas.count, 16)
+        XCTAssertNotNil(knowledge.trainedModel, "Trained Core ML model card missing from knowledge base")
+        XCTAssertNotNil(knowledge.source(id: "coco_2017"), "COCO 2017 source missing")
+        XCTAssertNotNil(knowledge.datasetEvidence.first { $0.id == "coco_pose_ranker" })
+    }
+
+    func testExpandedPoseLibraryHasDynamicAndAngleMetadata() {
+        let knowledge = PhotographerKnowledgeBase.bundled
+        let dynamic = knowledge.poses.filter(\.isDynamic)
+        XCTAssertGreaterThanOrEqual(dynamic.count, 9, "Expected dynamic/walk poses with keyframes")
+
+        for pose in knowledge.poses {
+            XCTAssertNotNil(pose.family, pose.id)
+            XCTAssertNotNil(pose.angleClass, pose.id)
+            XCTAssertFalse((pose.outfits ?? []).isEmpty, pose.id)
+            XCTAssertFalse((pose.environments ?? []).isEmpty, pose.id)
+            if pose.isDynamic {
+                let frames = pose.keyframes ?? []
+                XCTAssertGreaterThanOrEqual(frames.count, 2, pose.id)
+                for frame in frames {
+                    XCTAssertNotNil(BodyJoint(rawValue: "leftWrist"), pose.id)
+                    for (joint, point) in frame {
+                        XCTAssertNotNil(BodyJoint(rawValue: joint), "Unknown keyframe joint \(joint) in \(pose.id)")
+                        XCTAssertTrue((0...1).contains(point.x), "\(pose.id) keyframe x out of range")
+                        XCTAssertTrue((0...1).contains(point.y), "\(pose.id) keyframe y out of range")
+                    }
+                }
+            }
+        }
+        XCTAssertTrue(knowledge.poses.contains { $0.poseFamily == .cosplay })
+        XCTAssertTrue(knowledge.poses.contains { $0.outfits?.contains("formal") == true })
+    }
+
+    func testTrainedModelCardIsComplete() throws {
+        let info = try XCTUnwrap(PhotographerKnowledgeBase.bundled.trainedModel)
+        XCTAssertEqual(info.id, "PoseContextRanker")
+        XCTAssertEqual(info.inputDim, 63)
+        XCTAssertEqual(info.contextDim, 24)
+        XCTAssertEqual(info.poseDim, 39)
+        XCTAssertGreaterThan(info.trainSamples, 1000)
+        XCTAssertGreaterThan(info.valSamples, 100)
+        XCTAssertGreaterThan(info.valAUC, 0.65)
+        XCTAssertTrue(info.modelFile.hasSuffix(".mlmodel"))
     }
 
     func testEveryStyleHasPriorLookAndCompleteLightingTable() {

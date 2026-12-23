@@ -28,6 +28,8 @@
 	<string>FrameMind saves the photos you capture to a “FrameMind” album in your photo library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>FrameMind uses photo library access to create its “FrameMind” album and save your captures there.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>FrameMind optionally uses your location and compass on-device to compute the sun's position for lighting and pose guidance. Location never leaves your iPhone and is not stored or shared.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>FrameMind uses motion sensors for a live horizon level and flattering camera-angle tips. Motion data never leaves your iPhone.</string>
 	<key>NSHumanReadableCopyright</key>

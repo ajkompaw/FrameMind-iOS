@@ -26,6 +26,14 @@ final class CameraViewModel {
     @ObservationIgnored private var toastDismissTask: Task<Void, Never>?
     @ObservationIgnored private var tapFocusClearTask: Task<Void, Never>?
 
+    /// Pose strategy trained from COCO 2017 annotations, bundled as a Core ML model.
+    @ObservationIgnored private let poseModel: PoseContextModel
+    /// Optional on-device location + compass reading for solar geometry.
+    @ObservationIgnored private let solarProvider: SolarLocationProvider
+    @ObservationIgnored private var cachedPoseModelScores: [String: Float] = [:]
+    @ObservationIgnored private var lastPoseScoreSignature = ""
+    @ObservationIgnored private var lastPoseScoreAt: TimeInterval = -.greatestFiniteMagnitude
+
     @ObservationIgnored private var didBootstrap = false
     @ObservationIgnored private var isSceneActive = true
     @ObservationIgnored private var isSessionActive = false
@@ -56,6 +64,14 @@ final class CameraViewModel {
     var selectedLookID: String = ""
     /// Pose plan shown as a ghost overlay and used for plan-specific coaching.
     var selectedPosePlanID: String?
+    /// Ranked poses for the current scene with reasons (ranked by the Core ML model + priors).
+    var poseRankings: [PoseRankingResult] = []
+    /// Live eye locations, blink state and the best look target.
+    var gazeInsight: GazeInsight?
+    /// Sun/key-light placement and pose-placement recommendation.
+    var sunInsight: SunInsight?
+    /// Latest optional on-device solar reading (nil until location is granted).
+    var solarObservation: SolarObservation?
 
     var coachTip: CoachTip?
     var shutterRisk = false
@@ -86,6 +102,8 @@ final class CameraViewModel {
         self.manager = CameraSessionManager()
         self.motion = MotionLevelManager()
         self.pipeline = SceneAnalysisPipeline()
+        self.poseModel = PoseContextModel.shared
+        self.solarProvider = SolarLocationProvider()
         if let look = knowledge.lookForStyle(.cinematicHalfBody) ?? knowledge.looks.first {
             self.selectedLookID = look.id
         }
@@ -116,14 +134,27 @@ final class CameraViewModel {
         AestheticAdvisor.suggestions(for: aestheticInput, knowledge: knowledge, limit: 6)
     }
 
-    /// Ranked pose plans for the current scene and style.
+    /// Ranked pose plans for the current scene and style, with scan/model reasons.
     var poseIdeas: [PosePreset] {
-        PoseAdvisor.suggestions(for: aestheticInput.intent, style: selectedStyle, knowledge: knowledge, limit: 4)
+        if !poseRankings.isEmpty {
+            return poseRankings.map(\.pose)
+        }
+        return PoseAdvisor.suggestions(for: aestheticInput.intent, style: selectedStyle, knowledge: knowledge, limit: 4)
     }
 
     /// All bundled looks for the look picker.
     var allLooks: [LookPreset] {
         knowledge.looks
+    }
+
+    /// True when the bundled Core ML pose ranker loaded successfully.
+    var poseModelAvailable: Bool {
+        poseModel.isAvailable
+    }
+
+    /// Ranking result (score, model score, reasons) for one pose in the current scene.
+    func poseRanking(for poseID: String) -> PoseRankingResult? {
+        poseRankings.first { $0.id == poseID }
     }
 
     // MARK: - Derived readouts
@@ -167,6 +198,7 @@ final class CameraViewModel {
     func bootstrap() async {
         guard !didBootstrap else { return }
         didBootstrap = true
+        configureSolarProvider()
         startObservationLoops()
 
         switch CameraSessionManager.authorizationStatus {
@@ -181,6 +213,28 @@ final class CameraViewModel {
         @unknown default:
             cameraStatus = .denied
         }
+    }
+
+    private func configureSolarProvider() {
+        solarProvider.onUpdate = { [weak self] observation in
+            Task { @MainActor [weak self] in
+                self?.handleSolarUpdate(observation)
+            }
+        }
+    }
+
+    /// Called after camera access is ready. Location is optional: if denied, the
+    /// SunAdvisor keeps working from scene light analysis alone.
+    private func startSolarTrackingIfNeeded() {
+        solarProvider.requestAccessAndStart()
+    }
+
+    private func handleSolarUpdate(_ observation: SolarObservation?) {
+        solarObservation = observation
+        guard let snapshot else { return }
+        refreshSceneIntelligence(for: snapshot, forcePoseSwitch: false)
+        self.snapshot?.gaze = gazeInsight
+        evaluateCoach(for: snapshot, at: CACurrentMediaTime())
     }
 
     func enableCameraTapped() async {
@@ -207,6 +261,7 @@ final class CameraViewModel {
                 isSessionActive = true
                 await manager.start()
                 motion.start()
+                startSolarTrackingIfNeeded()
             }
         } catch {
             cameraStatus = .failed(Self.errorMessage(for: error))
@@ -227,6 +282,7 @@ final class CameraViewModel {
             }
             guard cameraStatus == .running, !isSessionActive else { return }
             isSessionActive = true
+            solarProvider.start()
             Task { [weak self] in
                 guard let self else { return }
                 await self.manager.start()
@@ -234,6 +290,7 @@ final class CameraViewModel {
             }
         case .inactive, .background:
             isSceneActive = false
+            solarProvider.stop()
             guard isSessionActive else {
                 motion.stop()
                 return
@@ -316,10 +373,91 @@ final class CameraViewModel {
     private func handle(snapshot: SceneSnapshot) {
         self.snapshot = snapshot
         refreshStyleSuggestions(for: snapshot.intent, allowAutoSelect: true)
-        refreshPoseSuggestionIfNeeded()
+        refreshSceneIntelligence(for: snapshot, forcePoseSwitch: false)
+        self.snapshot?.gaze = gazeInsight
         let now = CACurrentMediaTime()
         applyAutoTune(with: snapshot, now: now)
         evaluateCoach(for: snapshot, at: now)
+    }
+
+    /// Re-runs pose ranking, sun/shade guidance and gaze targeting for one snapshot.
+    /// `forcePoseSwitch` is used when the user picks a new style, so the best pose
+    /// for that style can replace the current suggestion even if it was close.
+    private func refreshSceneIntelligence(for snapshot: SceneSnapshot, forcePoseSwitch: Bool) {
+        let modelScores = poseModelScores(for: snapshot)
+        let provisionalSun = SunAdvisor.insight(snapshot: snapshot, solar: solarObservation, pose: selectedPosePlan)
+        let rankings = PoseRanker.rankedPoses(
+            snapshot: snapshot,
+            style: selectedStyle,
+            sun: provisionalSun,
+            knowledge: knowledge,
+            modelScores: modelScores,
+            limit: 6
+        )
+        poseRankings = rankings
+
+        if !isPosePinnedByUser, let top = rankings.first {
+            let current = selectedPosePlanID.flatMap { id in rankings.first(where: { $0.id == id }) }
+            let shouldSwitch: Bool
+            if forcePoseSwitch || current == nil {
+                shouldSwitch = current?.id != top.id
+            } else if let current {
+                shouldSwitch = top.score > current.score + 0.45
+            } else {
+                shouldSwitch = true
+            }
+            if shouldSwitch, selectedPosePlanID != top.id {
+                selectedPosePlanID = top.id
+            }
+        } else if rankings.isEmpty, !isPosePinnedByUser {
+            selectedPosePlanID = PoseAdvisor.topSuggestion(for: snapshot.intent, style: selectedStyle, knowledge: knowledge)?.id
+        }
+
+        let finalSun = SunAdvisor.insight(snapshot: snapshot, solar: solarObservation, pose: selectedPosePlan)
+        sunInsight = finalSun
+        gazeInsight = GazeAdvisor.insight(snapshot: snapshot, sun: finalSun, posePlan: selectedPosePlan)
+    }
+
+    /// Scores every bundled pose with the Core ML model, cached for two seconds or
+    /// until the scene context bucket changes. The 63-float vector matches Python.
+    private func poseModelScores(for snapshot: SceneSnapshot) -> [String: Float] {
+        guard poseModel.isAvailable else { return [:] }
+        let box = snapshot.primaryPose?.boundingBox ?? snapshot.primaryFace?.boundingBox
+        let coverage = Int(((box?.height ?? 0.55) * 12).rounded())
+        let center = Int(((box?.midX ?? 0.5) * 12).rounded())
+        let signature = [
+            snapshot.surroundings.environment.rawValue,
+            snapshot.surroundings.outfit.rawValue,
+            snapshot.intent.rawValue,
+            "\(coverage)",
+            "\(center)",
+            "\(min(snapshot.subjectCount, 4))"
+        ].joined(separator: "|")
+        let now = CACurrentMediaTime()
+        if signature == lastPoseScoreSignature, now - lastPoseScoreAt < 2.0 {
+            return cachedPoseModelScores
+        }
+
+        let context = PoseFeatureBuilder.contextVector(for: snapshot)
+        var scores: [String: Float] = [:]
+        for pose in knowledge.poses {
+            if let score = poseModel.score(pose: pose, context: context) {
+                scores[pose.id] = score
+            }
+        }
+        cachedPoseModelScores = scores
+        lastPoseScoreSignature = signature
+        lastPoseScoreAt = now
+        return scores
+    }
+
+    /// Refreshes sun, gaze and coaching after a pose plan is picked manually.
+    private func refreshGuidanceAfterPoseChange() {
+        guard let snapshot else { return }
+        let sun = SunAdvisor.insight(snapshot: snapshot, solar: solarObservation, pose: selectedPosePlan)
+        sunInsight = sun
+        gazeInsight = GazeAdvisor.insight(snapshot: snapshot, sun: sun, posePlan: selectedPosePlan)
+        self.snapshot?.gaze = gazeInsight
     }
 
     private func refreshStyleSuggestions(for intent: SceneIntent, allowAutoSelect: Bool) {
@@ -357,7 +495,10 @@ final class CameraViewModel {
         // user picks a look again afterwards.
         isLookPinnedByUser = false
         applyDefaultLookForSelectedStyle()
-        refreshPoseSuggestionIfNeeded()
+        if let snapshot {
+            refreshSceneIntelligence(for: snapshot, forcePoseSwitch: true)
+            self.snapshot?.gaze = gazeInsight
+        }
         autoTuner.reset()
         Haptics.selection()
 
@@ -419,19 +560,9 @@ final class CameraViewModel {
             Haptics.selection()
         }
 
+        refreshGuidanceAfterPoseChange()
         if let snapshot {
             evaluateCoach(for: snapshot, at: CACurrentMediaTime())
-        }
-    }
-
-    /// Re-suggests the best pose plan for the current scene/style unless the user has
-    /// pinned or explicitly cleared the pose for this scene.
-    private func refreshPoseSuggestionIfNeeded() {
-        guard !isPosePinnedByUser else { return }
-        let intent = snapshot?.intent ?? .general
-        let top = PoseAdvisor.topSuggestion(for: intent, style: selectedStyle, knowledge: knowledge)
-        if top?.id != selectedPosePlanID {
-            selectedPosePlanID = top?.id
         }
     }
 
@@ -499,7 +630,9 @@ final class CameraViewModel {
             motion: motion.snapshot,
             shutterDuration: hardware.shutterDuration,
             timestamp: now,
-            posePlan: selectedPosePlan
+            posePlan: selectedPosePlan,
+            gaze: gazeInsight,
+            sun: sunInsight
         )
         let tip = coachEngine.evaluate(input)
         if tip != coachTip {
@@ -674,6 +807,11 @@ final class CameraViewModel {
             self.isUserStyleSelection = false
             self.isPosePinnedByUser = false
             self.selectedPosePlanID = nil
+            self.poseRankings = []
+            self.gazeInsight = nil
+            self.sunInsight = nil
+            self.cachedPoseModelScores = [:]
+            self.lastPoseScoreSignature = ""
             self.tapFocusPoint = nil
             self.manualExposureEnabled = false
             self.manualFocusEnabled = false
@@ -751,7 +889,7 @@ final class CameraViewModel {
                     )
                     self.showFeedback(for: eventID, style: styleAtCapture, lookName: appliedLookName)
                     self.refreshStyleSuggestions(for: snapshotAtCapture.intent, allowAutoSelect: false)
-                    self.refreshPoseSuggestionIfNeeded()
+                    self.refreshGuidanceAfterPoseChange()
                 } else {
                     self.showToast("Saved to the FrameMind album.", style: .success)
                 }

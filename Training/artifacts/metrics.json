@@ -1,0 +1,146 @@
+{
+  "trained_at": "2026-12-23T16:55:15.837068+00:00",
+  "dataset": "COCO 2017 person_keypoints + captions (annotations only, CC BY 4.0)",
+  "train": {
+    "samples": 90000,
+    "sourceSamples": 51234,
+    "caption_annotations": 591753,
+    "keypoint_annotations": 262465,
+    "images_with_person": 53044,
+    "load_seconds": 6.3,
+    "augmented": true
+  },
+  "val": {
+    "samples": 2117,
+    "caption_annotations": 25014,
+    "keypoint_annotations": 11004,
+    "images_with_person": 2198,
+    "load_seconds": 0.3
+  },
+  "augmentation": "2x pool, sampled to 90,000",
+  "environment_distribution": {
+    "nature": 18832,
+    "urban": 15199,
+    "beach": 10826,
+    "cafe": 12148,
+    "indoor": 7648,
+    "night": 1709,
+    "stage": 2764,
+    "plain": 624,
+    "unknown": 20250
+  },
+  "model": {
+    "input_dim": 63,
+    "context_dim": 24,
+    "pose_dim": 39,
+    "hidden": [
+      96,
+      48
+    ],
+    "dropout": 0.1
+  },
+  "best_val_auc": 0.7897,
+  "val_accuracy_at_best_auc": 0.7156,
+  "best_epoch": 9,
+  "epochs_requested": 12,
+  "training_seconds": 441.6,
+  "seed": 42,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.6604,
+      "train_accuracy": 0.5966,
+      "val_auc": 0.6887,
+      "val_accuracy": 0.6299,
+      "seconds": 36.1
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.6299,
+      "train_accuracy": 0.6423,
+      "val_auc": 0.7152,
+      "val_accuracy": 0.6601,
+      "seconds": 36.3
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.6181,
+      "train_accuracy": 0.6532,
+      "val_auc": 0.7449,
+      "val_accuracy": 0.683,
+      "seconds": 36.4
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.6077,
+      "train_accuracy": 0.6625,
+      "val_auc": 0.7457,
+      "val_accuracy": 0.6814,
+      "seconds": 36.9
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.6006,
+      "train_accuracy": 0.6682,
+      "val_auc": 0.7737,
+      "val_accuracy": 0.7005,
+      "seconds": 36.8
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.5946,
+      "train_accuracy": 0.673,
+      "val_auc": 0.7589,
+      "val_accuracy": 0.6925,
+      "seconds": 36.9
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.5874,
+      "train_accuracy": 0.6781,
+      "val_auc": 0.7639,
+      "val_accuracy": 0.7012,
+      "seconds": 37.4
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.5812,
+      "train_accuracy": 0.6823,
+      "val_auc": 0.7728,
+      "val_accuracy": 0.7048,
+      "seconds": 37.1
+    },
+    {
+      "epoch": 9,
+      "train_loss": 0.5775,
+      "train_accuracy": 0.6855,
+      "val_auc": 0.7897,
+      "val_accuracy": 0.7156,
+      "seconds": 37.1
+    },
+    {
+      "epoch": 10,
+      "train_loss": 0.5736,
+      "train_accuracy": 0.6876,
+      "val_auc": 0.7673,
+      "val_accuracy": 0.6991,
+      "seconds": 36.8
+    },
+    {
+      "epoch": 11,
+      "train_loss": 0.57,
+      "train_accuracy": 0.6897,
+      "val_auc": 0.7778,
+      "val_accuracy": 0.7123,
+      "seconds": 36.9
+    },
+    {
+      "epoch": 12,
+      "train_loss": 0.5678,
+      "train_accuracy": 0.6918,
+      "val_auc": 0.7649,
+      "val_accuracy": 0.7003,
+      "seconds": 36.9
+    }
+  ]
+}

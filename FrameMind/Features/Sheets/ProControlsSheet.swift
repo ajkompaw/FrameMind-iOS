@@ -288,6 +288,21 @@ struct ProControlsSheet: View {
                 subtitle: "Lock brackets around the primary face or body.",
                 isOn: overlayBinding(\.showReticle)
             )
+            toggleRow(
+                title: "Composition scan",
+                subtitle: "Leading lines, vanishing point, symmetry, open side and natural frames.",
+                isOn: overlayBinding(\.showCompositionGuide)
+            )
+            toggleRow(
+                title: "Eye & gaze guide",
+                subtitle: "Detected eyes, current look and the best look target for the pose.",
+                isOn: overlayBinding(\.showGazeGuide)
+            )
+            toggleRow(
+                title: "Sun & shadow guide",
+                subtitle: "Sun/key-light marker and recommended shadow direction.",
+                isOn: overlayBinding(\.showSunGuide)
+            )
         }
     }
 

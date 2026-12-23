@@ -176,6 +176,76 @@ struct PosePreset: Codable, Identifiable, Sendable, Equatable {
     /// `BodyJoint.rawValue -> normalized position within the guide frame`.
     let keypoints: [String: PosePoint]
     let sourceIDs: [String]
+    /// Pose family (`PoseFamily.rawValue`).
+    let family: String?
+    /// Designed camera angle (`PoseAngleClass.rawValue`).
+    let angleClass: String?
+    /// Walk, spin, jump, run, dance, sweep, land, cast, hairFlip — nil for still poses.
+    let motion: String?
+    /// Outfit families this pose was authored for (`casual`, `formal`, `street`, ...).
+    let outfits: [String]?
+    /// Environments this pose was authored for (`urban`, `nature`, `beach`, ...).
+    let environments: [String]?
+    /// Optional animated keyframes (each a `BodyJoint.rawValue -> PosePoint` map).
+    let keyframes: [[String: PosePoint]]?
+
+    init(
+        id: String,
+        name: String,
+        vibe: String,
+        symbol: String,
+        bestFor: [String],
+        styles: [String],
+        instruction: String,
+        coachingCue: String,
+        cameraHint: String?,
+        avoid: String,
+        keypoints: [String: PosePoint],
+        sourceIDs: [String],
+        family: String? = nil,
+        angleClass: String? = nil,
+        motion: String? = nil,
+        outfits: [String]? = nil,
+        environments: [String]? = nil,
+        keyframes: [[String: PosePoint]]? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.vibe = vibe
+        self.symbol = symbol
+        self.bestFor = bestFor
+        self.styles = styles
+        self.instruction = instruction
+        self.coachingCue = coachingCue
+        self.cameraHint = cameraHint
+        self.avoid = avoid
+        self.keypoints = keypoints
+        self.sourceIDs = sourceIDs
+        self.family = family
+        self.angleClass = angleClass
+        self.motion = motion
+        self.outfits = outfits
+        self.environments = environments
+        self.keyframes = keyframes
+    }
+
+    var poseFamily: PoseFamily {
+        PoseFamily(rawValue: family ?? "") ?? .standing
+    }
+
+    var poseAngleClass: PoseAngleClass {
+        PoseAngleClass(rawValue: angleClass ?? "") ?? .eyeLevel
+    }
+
+    /// True for motion poses or any pose with authored keyframes.
+    var isDynamic: Bool {
+        motion != nil || !(keyframes ?? []).isEmpty
+    }
+
+    /// Number of keyframes to animate (1 for a still pose).
+    var frameCount: Int {
+        max(1, keyframes?.count ?? 1)
+    }
 }
 
 // MARK: - Aesthetic ideas
@@ -197,6 +267,31 @@ struct AestheticIdea: Codable, Identifiable, Sendable, Equatable {
     let sourceIDs: [String]
 }
 
+// MARK: - Trained Core ML model card
+
+/// Metadata for the bundled Core ML model trained from open annotations. Displayed
+/// in Aesthetic Studio so users can inspect exactly what the network is and how it
+/// was evaluated.
+struct TrainedModelInfo: Codable, Sendable, Equatable {
+    let id: String
+    let version: String
+    let task: String
+    let architecture: String
+    let input: String
+    let output: String
+    let dataset: String
+    let license: String
+    let modelFile: String
+    let trainedAt: String
+    let inputDim: Int
+    let contextDim: Int
+    let poseDim: Int
+    let trainSamples: Int
+    let valSamples: Int
+    let valAUC: Double
+    let valAccuracy: Double
+}
+
 // MARK: - Knowledge base
 
 /// The bundled, versioned "photographer training data" for FrameMind.
@@ -206,9 +301,11 @@ struct AestheticIdea: Codable, Identifiable, Sendable, Equatable {
 /// Every style prior, look, pose and idea points at source IDs documented in
 /// `DATA_PROVENANCE.md` and shown in the app's Aesthetic Studio.
 ///
-/// It is deliberately **not** a neural network: FrameMind ships as a small, transparent,
-/// fully local app, and these priors are combined with the user's own on-device
-/// feedback (see `LearnedProfile`) at runtime.
+/// The JSON knowledge base is a curated, transparent layer: it is **not** a neural
+/// network. FrameMind additionally ships a small trained Core ML pose ranker
+/// (`PoseContextRanker.mlmodel`) trained from COCO 2017 annotations; `trainedModel`
+/// carries its model card. Both local layers are combined with the user's own
+/// on-device feedback (see `LearnedProfile`) at runtime.
 struct PhotographerKnowledgeBase: Codable, Sendable, Equatable {
     let version: String
     let title: String
@@ -222,6 +319,8 @@ struct PhotographerKnowledgeBase: Codable, Sendable, Equatable {
     let looks: [LookPreset]
     let poses: [PosePreset]
     let aestheticIdeas: [AestheticIdea]
+    /// Model card for the bundled Core ML pose ranker (nil if the build stripped it).
+    let trainedModel: TrainedModelInfo?
 
     static let bundled: PhotographerKnowledgeBase = loadBundled()
 
@@ -236,7 +335,8 @@ struct PhotographerKnowledgeBase: Codable, Sendable, Equatable {
         stylePriors: [],
         looks: [],
         poses: [],
-        aestheticIdeas: []
+        aestheticIdeas: [],
+        trainedModel: nil
     )
 
     // MARK: Lookups

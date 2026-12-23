@@ -151,6 +151,28 @@ struct FaceInfo: Sendable, Equatable, Identifiable {
     let rollDegrees: Double
     let confidence: Float
     let hasLandmarks: Bool
+    /// Eye centers, pupils and openness when Vision's landmark request returned eyes.
+    let eyes: FaceEyes?
+
+    init(
+        id: Int,
+        boundingBox: VisionRect,
+        yawDegrees: Double,
+        pitchDegrees: Double,
+        rollDegrees: Double,
+        confidence: Float,
+        hasLandmarks: Bool,
+        eyes: FaceEyes? = nil
+    ) {
+        self.id = id
+        self.boundingBox = boundingBox
+        self.yawDegrees = yawDegrees
+        self.pitchDegrees = pitchDegrees
+        self.rollDegrees = rollDegrees
+        self.confidence = confidence
+        self.hasLandmarks = hasLandmarks
+        self.eyes = eyes
+    }
 
     var center: CGPoint { CGPoint(x: boundingBox.midX, y: boundingBox.midY) }
 }
@@ -183,6 +205,13 @@ struct SceneSnapshot: Sendable, Equatable {
     let intent: SceneIntent
     let compositionScore: Double
     let pose3D: Pose3DInsight?
+    /// What Vision's image classifier reads about the place and outfit.
+    let surroundings: SurroundingsInfo
+    /// Leading lines, vanishing point, symmetry, natural frame and brightest side.
+    let composition: CompositionInfo
+    /// Eye/look insight computed without a pose plan; the view model refreshes it
+    /// whenever the active pose plan changes.
+    var gaze: GazeInsight?
 
     init(
         timestamp: TimeInterval,
@@ -196,7 +225,10 @@ struct SceneSnapshot: Sendable, Equatable {
         lighting: LightingMetrics,
         intent: SceneIntent,
         compositionScore: Double,
-        pose3D: Pose3DInsight? = nil
+        pose3D: Pose3DInsight? = nil,
+        surroundings: SurroundingsInfo = .empty,
+        composition: CompositionInfo = .neutral,
+        gaze: GazeInsight? = nil
     ) {
         self.timestamp = timestamp
         self.imageSize = imageSize
@@ -210,9 +242,17 @@ struct SceneSnapshot: Sendable, Equatable {
         self.intent = intent
         self.compositionScore = compositionScore
         self.pose3D = pose3D
+        self.surroundings = surroundings
+        self.composition = composition
+        self.gaze = gaze
     }
 
     var hasPeople: Bool { subjectCount > 0 }
+
+    /// Primary face that carries usable eye landmarks, or the primary face itself.
+    var eyes: FaceEyes? {
+        primaryFace?.eyes ?? faces.compactMap(\.eyes).first
+    }
 
     /// Face box when available, otherwise the body box.
     var primaryBox: VisionRect? {

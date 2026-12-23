@@ -9,6 +9,8 @@ struct ViewfinderOverlayView: View {
     let motion: MotionSnapshot
     let tapFocusPoint: CGPoint?
     let selectedPose: PosePreset?
+    let gaze: GazeInsight?
+    let sun: SunInsight?
 
     var body: some View {
         GeometryReader { proxy in
@@ -28,10 +30,37 @@ struct ViewfinderOverlayView: View {
                         .position(x: viewSize.width / 2, y: viewSize.height * 0.5)
                 }
 
+                if options.showCompositionGuide, let snapshot, snapshot.hasPeople || !snapshot.composition.leadingLines.isEmpty {
+                    CompositionGuideCanvas(
+                        info: snapshot.composition,
+                        imageSize: imageSize,
+                        viewSize: viewSize,
+                        mirrored: mirrored
+                    )
+                }
+
+                if options.showSunGuide, let sun {
+                    SunShadowOverlay(
+                        insight: sun,
+                        imageSize: imageSize,
+                        viewSize: viewSize,
+                        mirrored: mirrored
+                    )
+                }
+
                 if options.showPosePlanGuide, let selectedPose {
                     PosePlanCanvas(
                         pose: selectedPose,
                         primaryPose: snapshot?.primaryPose,
+                        imageSize: imageSize,
+                        viewSize: viewSize,
+                        mirrored: mirrored
+                    )
+                }
+
+                if options.showGazeGuide, let gaze {
+                    GazeGuideOverlay(
+                        insight: gaze,
                         imageSize: imageSize,
                         viewSize: viewSize,
                         mirrored: mirrored
@@ -210,20 +239,50 @@ struct PosePlanCanvas: View {
     let mirrored: Bool
 
     var body: some View {
+        GeometryReader { proxy in
+            ZStack {
+                if pose.isDynamic {
+                    TimelineView(.animation(minimumInterval: 1.0 / 12.0)) { timeline in
+                        ghostCanvas(phase: timeline.date.timeIntervalSinceReferenceDate * 0.55)
+                    }
+                } else {
+                    ghostCanvas(phase: nil)
+                }
+
+                PosePlanTag(pose: pose)
+                    .position(
+                        x: min(max(targetRect.midX, 112), max(proxy.size.width - 112, 112)),
+                        y: max(targetRect.minY - 18, 102)
+                    )
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func ghostCanvas(phase: Double?) -> some View {
         Canvas { context, _ in
             let rect = targetRect
-            let points = PoseSkeleton.points(for: pose, in: rect)
+            let points = PoseSkeleton.points(for: pose, in: rect, phase: phase)
+            // Soft glow underneath so the ghost reads over both bright and dark scenes.
             PoseSkeleton.draw(
                 points: points,
                 in: &context,
-                color: FMTheme.rose.opacity(0.82),
+                color: FMTheme.rose.opacity(0.22),
+                lineWidth: 5.0,
+                dashed: true,
+                dotRadius: 4.2,
+                dotFill: FMTheme.rose.opacity(0.22)
+            )
+            PoseSkeleton.draw(
+                points: points,
+                in: &context,
+                color: FMTheme.rose.opacity(0.86),
                 lineWidth: 2.0,
                 dashed: true,
                 dotRadius: 2.9,
                 dotFill: FMTheme.rose.opacity(0.95)
             )
         }
-        .accessibilityHidden(true)
     }
 
     private var targetRect: CGRect {
@@ -364,6 +423,399 @@ struct PoseGuideCanvas: View {
         context.stroke(torso, with: .color(ghost), style: style)
         context.stroke(legs, with: .color(ghost), style: style)
         context.stroke(arms, with: .color(ghost), style: style)
+    }
+}
+
+// MARK: - Composition overlay (leading lines, VP, symmetry, open side, natural frame)
+
+struct CompositionGuideCanvas: View {
+    let info: CompositionInfo
+    let imageSize: CGSize
+    let viewSize: CGSize
+    let mirrored: Bool
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack {
+                Canvas { context, _ in
+                    drawLeadingLines(in: &context)
+                    drawSymmetry(in: &context)
+                    drawNaturalFrame(in: &context)
+                    drawVanishingPoint(in: &context)
+                    drawOpenSide(in: &context)
+                }
+
+                if let vanishing = info.vanishingPoint {
+                    let point = viewPoint(vanishing)
+                    OverlayTag(text: "Leading lines", symbol: "arrow.up.right", tint: FMTheme.sky)
+                        .position(
+                            x: clamped(point.x, 78, proxy.size.width - 78),
+                            y: clamped(point.y - 26, 104, proxy.size.height - 180)
+                        )
+                }
+
+                if info.hasNaturalFrame {
+                    OverlayTag(text: "Natural frame", symbol: "rectangle.dashed", tint: FMTheme.amber)
+                        .position(x: proxy.size.width / 2, y: 128)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func drawLeadingLines(in context: inout GraphicsContext) {
+        for line in info.leadingLines {
+            let start = viewPoint(line.start)
+            let end = viewPoint(line.end)
+            var path = Path()
+            path.move(to: start)
+            path.addLine(to: end)
+            context.stroke(
+                path,
+                with: .color(FMTheme.sky.opacity(0.20)),
+                style: StrokeStyle(lineWidth: 6, lineCap: .round)
+            )
+            context.stroke(
+                path,
+                with: .color(FMTheme.sky.opacity(0.48 + 0.38 * line.strength)),
+                style: StrokeStyle(lineWidth: 1.2 + 1.2 * line.strength, lineCap: .round)
+            )
+            for endpoint in [start, end] {
+                let dot = CGRect(x: endpoint.x - 2.4, y: endpoint.y - 2.4, width: 4.8, height: 4.8)
+                context.fill(Path(ellipseIn: dot), with: .color(FMTheme.sky.opacity(0.9)))
+            }
+        }
+    }
+
+    private func drawSymmetry(in context: inout GraphicsContext) {
+        guard let axis = info.symmetryAxisX else { return }
+        let top = viewPoint(CGPoint(x: CGFloat(axis), y: 0.985))
+        let bottom = viewPoint(CGPoint(x: CGFloat(axis), y: 0.015))
+        var path = Path()
+        path.move(to: top)
+        path.addLine(to: bottom)
+        context.stroke(
+            path,
+            with: .color(FMTheme.rose.opacity(0.34)),
+            style: StrokeStyle(lineWidth: 1, dash: [3, 6])
+        )
+    }
+
+    private func drawNaturalFrame(in context: inout GraphicsContext) {
+        guard info.hasNaturalFrame else { return }
+        let rect = CGRect(origin: .zero, size: viewSize).insetBy(dx: 16, dy: 16)
+        context.stroke(
+            ReticleCorners().path(in: rect),
+            with: .color(FMTheme.amber.opacity(0.42)),
+            style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round)
+        )
+    }
+
+    private func drawVanishingPoint(in context: inout GraphicsContext) {
+        guard let vanishing = info.vanishingPoint else { return }
+        let point = viewPoint(vanishing)
+        let ring = CGRect(x: point.x - 13, y: point.y - 13, width: 26, height: 26)
+        context.stroke(
+            Path(ellipseIn: ring),
+            with: .color(FMTheme.sky.opacity(0.95)),
+            style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])
+        )
+        let dot = CGRect(x: point.x - 2.6, y: point.y - 2.6, width: 5.2, height: 5.2)
+        context.fill(Path(ellipseIn: dot), with: .color(FMTheme.sky))
+
+        var ticks = Path()
+        let offsets: [(CGFloat, CGFloat)] = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+        for (dx, dy) in offsets {
+            ticks.move(to: CGPoint(x: point.x + dx * 10, y: point.y + dy * 10))
+            ticks.addLine(to: CGPoint(x: point.x + dx * 19, y: point.y + dy * 19))
+        }
+        context.stroke(
+            ticks,
+            with: .color(FMTheme.sky.opacity(0.9)),
+            style: StrokeStyle(lineWidth: 1.4, lineCap: .round)
+        )
+    }
+
+    private func drawOpenSide(in context: inout GraphicsContext) {
+        guard info.openSide != .center else { return }
+        let direction: CGFloat = info.openSide == .left ? -1 : 1
+        let base = viewPoint(CGPoint(x: info.openSide == .left ? 0.06 : 0.94, y: 0.5))
+        for index in 0..<3 {
+            let cx = base.x - direction * CGFloat(index) * 11
+            var chevron = Path()
+            chevron.move(to: CGPoint(x: cx - direction * 7, y: base.y - 10))
+            chevron.addLine(to: CGPoint(x: cx, y: base.y))
+            chevron.addLine(to: CGPoint(x: cx - direction * 7, y: base.y + 10))
+            context.stroke(
+                chevron,
+                with: .color(FMTheme.accent.opacity(0.62 - Double(index) * 0.15)),
+                style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round)
+            )
+        }
+    }
+
+    private func viewPoint(_ point: CGPoint) -> CGPoint {
+        CoordinateMapper.viewPoint(
+            fromVisionPoint: point,
+            imageSize: imageSize,
+            viewSize: viewSize,
+            mirrored: mirrored
+        )
+    }
+
+    private func clamped(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat {
+        min(max(value, low), max(low, high))
+    }
+}
+
+// MARK: - Sun & shadow overlay
+
+struct SunShadowOverlay: View {
+    let insight: SunInsight
+    let imageSize: CGSize
+    let viewSize: CGSize
+    let mirrored: Bool
+
+    var body: some View {
+        GeometryReader { proxy in
+            let sunPoint = viewPoint(insight.overlayPoint)
+            let subjectPoint = viewPoint(CGPoint(x: 0.5, y: 0.55))
+            ZStack {
+                Canvas { context, _ in
+                    // Soft ray from the key light toward the subject.
+                    var ray = Path()
+                    ray.move(to: sunPoint)
+                    ray.addLine(to: subjectPoint)
+                    context.stroke(
+                        ray,
+                        with: .color(FMTheme.amber.opacity(0.24)),
+                        style: StrokeStyle(lineWidth: 1.2, dash: [2, 6], lineCap: .round)
+                    )
+
+                    drawSun(at: sunPoint, in: &context)
+                    drawShadow(from: subjectPoint, in: &context, viewWidth: proxy.size.width, viewHeight: proxy.size.height)
+                }
+
+                OverlayTag(text: insight.title, symbol: "sun.max.fill", tint: FMTheme.amber)
+                    .position(
+                        x: clamped(
+                            sunPoint.x + (sunPoint.x < proxy.size.width / 2 ? 78 : -78),
+                            88,
+                            proxy.size.width - 88
+                        ),
+                        y: clamped(sunPoint.y, 106, proxy.size.height - 184)
+                    )
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func drawSun(at point: CGPoint, in context: inout GraphicsContext) {
+        let core = CGRect(x: point.x - 7, y: point.y - 7, width: 14, height: 14)
+        context.fill(Path(ellipseIn: core), with: .color(FMTheme.amber.opacity(0.96)))
+        let halo = CGRect(x: point.x - 12, y: point.y - 12, width: 24, height: 24)
+        context.stroke(Path(ellipseIn: halo), with: .color(FMTheme.amber.opacity(0.45)), lineWidth: 1.2)
+        var rays = Path()
+        for index in 0..<8 {
+            let angle = Double(index) * Double.pi / 4.0
+            let dx = CGFloat(cos(angle))
+            let dy = CGFloat(sin(angle))
+            rays.move(to: CGPoint(x: point.x + dx * 13, y: point.y + dy * 13))
+            rays.addLine(to: CGPoint(x: point.x + dx * 19, y: point.y + dy * 19))
+        }
+        context.stroke(rays, with: .color(FMTheme.amber.opacity(0.85)), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+    }
+
+    private func drawShadow(
+        from origin: CGPoint,
+        in context: inout GraphicsContext,
+        viewWidth: CGFloat,
+        viewHeight: CGFloat
+    ) {
+        guard insight.shadowSide != .center else { return }
+        let direction: CGFloat = insight.shadowSide == .left ? -1 : 1
+        let end = CGPoint(
+            x: origin.x + direction * viewWidth * 0.24,
+            y: origin.y + viewHeight * 0.09
+        )
+        var shadow = Path()
+        shadow.move(to: origin)
+        shadow.addLine(to: end)
+        context.stroke(
+            shadow,
+            with: .color(FMTheme.sky.opacity(0.42)),
+            style: StrokeStyle(lineWidth: 1.4, dash: [5, 5], lineCap: .round)
+        )
+
+        let angle = atan2(Double(end.y - origin.y), Double(end.x - origin.x))
+        var head = Path()
+        for spread in [2.55, -2.55] {
+            head.move(to: end)
+            head.addLine(to: CGPoint(
+                x: end.x + CGFloat(cos(angle + spread)) * 9,
+                y: end.y + CGFloat(sin(angle + spread)) * 9
+            ))
+        }
+        context.stroke(head, with: .color(FMTheme.sky.opacity(0.55)), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+    }
+
+    private func viewPoint(_ point: CGPoint) -> CGPoint {
+        CoordinateMapper.viewPoint(
+            fromVisionPoint: point,
+            imageSize: imageSize,
+            viewSize: viewSize,
+            mirrored: mirrored
+        )
+    }
+
+    private func clamped(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat {
+        min(max(value, low), max(low, high))
+    }
+}
+
+// MARK: - Eye & gaze overlay
+
+struct GazeGuideOverlay: View {
+    let insight: GazeInsight
+    let imageSize: CGSize
+    let viewSize: CGSize
+    let mirrored: Bool
+
+    var body: some View {
+        GeometryReader { proxy in
+            let targetPoint = viewPoint(insight.target.point)
+            let tint = insight.isOnTarget ? FMTheme.accent : FMTheme.amber
+
+            ZStack {
+                Canvas { context, _ in
+                    if let eyes = insight.eyes {
+                        let left = viewPoint(eyes.leftCenter)
+                        let right = viewPoint(eyes.rightCenter)
+                        let pupils: [(CGPoint, CGPoint?)] = [
+                            (left, eyes.leftPupil),
+                            (right, eyes.rightPupil)
+                        ]
+                        for (center, pupil) in pupils {
+                            let ring = CGRect(x: center.x - 11, y: center.y - 7, width: 22, height: 14)
+                            context.stroke(
+                                Path(ellipseIn: ring),
+                                with: .color(tint.opacity(0.92)),
+                                lineWidth: 1.3
+                            )
+                            if let pupil {
+                                let p = viewPoint(pupil)
+                                let dot = CGRect(x: p.x - 2.4, y: p.y - 2.4, width: 4.8, height: 4.8)
+                                context.fill(Path(ellipseIn: dot), with: .color(tint))
+                            }
+                        }
+
+                        let eyeMid = viewPoint(eyes.midpoint)
+                        if !insight.isOnTarget {
+                            var line = Path()
+                            line.move(to: eyeMid)
+                            line.addLine(to: targetPoint)
+                            context.stroke(
+                                line,
+                                with: .color(tint.opacity(0.55)),
+                                style: StrokeStyle(lineWidth: 1.2, dash: [4, 5], lineCap: .round)
+                            )
+                        }
+                    }
+
+                    // Target reticle.
+                    let r: CGFloat = 14
+                    let ring = CGRect(x: targetPoint.x - r, y: targetPoint.y - r, width: r * 2, height: r * 2)
+                    context.stroke(Path(ellipseIn: ring), with: .color(tint.opacity(0.95)), lineWidth: 1.6)
+                    let core = CGRect(x: targetPoint.x - 2.6, y: targetPoint.y - 2.6, width: 5.2, height: 5.2)
+                    context.fill(Path(ellipseIn: core), with: .color(tint))
+
+                    var ticks = Path()
+                    let tickOffsets: [(CGFloat, CGFloat)] = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                    for (dx, dy) in tickOffsets {
+                        ticks.move(to: CGPoint(x: targetPoint.x + dx * 18, y: targetPoint.y + dy * 18))
+                        ticks.addLine(to: CGPoint(x: targetPoint.x + dx * 24, y: targetPoint.y + dy * 24))
+                    }
+                    context.stroke(ticks, with: .color(tint.opacity(0.9)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
+                }
+
+                OverlayTag(
+                    text: insight.isOnTarget ? "Eyes locked" : insight.target.title,
+                    symbol: insight.target.kind.symbol,
+                    tint: tint
+                )
+                .position(
+                    x: clamped(targetPoint.x, 96, proxy.size.width - 96),
+                    y: clamped(targetPoint.y - 30, 108, proxy.size.height - 184)
+                )
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func viewPoint(_ point: CGPoint) -> CGPoint {
+        CoordinateMapper.viewPoint(
+            fromVisionPoint: point,
+            imageSize: imageSize,
+            viewSize: viewSize,
+            mirrored: mirrored
+        )
+    }
+
+    private func clamped(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat {
+        min(max(value, low), max(low, high))
+    }
+}
+
+// MARK: - Shared overlay tag
+
+struct OverlayTag: View {
+    let text: String
+    let symbol: String
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol)
+                .font(.system(size: 8.5, weight: .bold))
+                .foregroundStyle(tint)
+            Text(text)
+                .font(FMTheme.rounded(9.5, .bold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 21)
+        .background(Capsule().fill(Color.black.opacity(0.56)))
+        .overlay(Capsule().stroke(tint.opacity(0.42), lineWidth: 0.6))
+        .fixedSize()
+    }
+}
+
+struct PosePlanTag: View {
+    let pose: PosePreset
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: pose.symbol)
+                .font(.system(size: 9, weight: .bold))
+            Text(pose.name)
+                .font(FMTheme.rounded(10, .bold))
+                .lineLimit(1)
+            Text(pose.isDynamic ? "LOOP · \(pose.poseAngleClass.shortLabel)" : pose.poseAngleClass.shortLabel)
+                .font(FMTheme.rounded(8, .bold))
+                .tracking(0.45)
+                .foregroundStyle(FMTheme.rose)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 9)
+        .frame(height: 23)
+        .background(Capsule().fill(Color.black.opacity(0.58)))
+        .overlay(Capsule().stroke(FMTheme.rose.opacity(0.45), lineWidth: 0.7))
+        .fixedSize()
+        .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
     }
 }
 

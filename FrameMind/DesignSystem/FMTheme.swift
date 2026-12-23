@@ -49,6 +49,7 @@ extension CoachCategory {
         case .angle: return FMTheme.sky
         case .framing: return FMTheme.accent
         case .pose: return FMTheme.rose
+        case .gaze: return FMTheme.sky
         }
     }
 }

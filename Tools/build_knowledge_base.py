@@ -17,6 +17,8 @@ import json
 from datetime import date
 from pathlib import Path
 
+from pose_library_extras import EXTRA_POSES, KEYFRAME_OVERRIDES, POSE_META
+
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "FrameMind" / "Resources" / "Knowledge" / "photographer_knowledge.json"
 
@@ -114,7 +116,20 @@ SOURCES = [
         "license": "Public article; summarized and paraphrased",
         "usedFor": "Digicam and direct-flash looks, photo dumps, candid movement poses, detail shots and imperfect frames.",
     },
+    {
+        "id": "coco_2017",
+        "title": "COCO 2017 person_keypoints + captions annotations",
+        "author": "COCO Consortium (Tsung-Yi Lin et al.)",
+        "year": "2017",
+        "url": "https://cocodataset.org/#download",
+        "kind": "open_dataset",
+        "license": "Annotations CC BY 4.0; images were not downloaded or redistributed",
+        "usedFor": "Real pose/context supervision for the bundled PoseContextRanker Core ML model: 17-joint person poses paired with caption-derived environment buckets. Only annotations are used; no COCO images ship with the app.",
+    },
 ]
+
+# Trained model card is filled from Training/artifacts/metrics.json in main().
+METRICS_PATH = ROOT / "Training" / "artifacts" / "metrics.json"
 
 # ---------------------------------------------------------------------------
 # Dataset evidence (aggregates computed from real datasets)
@@ -813,11 +828,12 @@ KB = {
     "title": "FrameMind Photographer Knowledge Base",
     "compiled": date.today().isoformat(),
     "notes": (
-        "A local, inspectable knowledge base - not a neural network. Style weights, EV tables, zoom ranges, "
-        "looks, pose plans and aesthetic ideas were compiled from real photographer education and aggregate "
+        "The JSON layer is an inspectable knowledge base compiled from real photographer education and aggregate "
         "statistics of open photo datasets (Unsplash Lite 1.4.0, MIT-Adobe FiveK, AVA). The Unsplash aggregates "
         "were computed for FrameMind: 25,000-photo EXIF/aspect query plus a 456-photo tone sample. No source "
-        "images or dataset files are redistributed. FrameMind combines these priors with on-device feedback."
+        "images or dataset files are redistributed. FrameMind also bundles PoseContextRanker.mlmodel, a small "
+        "Core ML neural network trained from COCO 2017 person_keypoints + caption annotations; its model card is "
+        "in trainedModel and Training/MODEL_CARD.md. All inference runs on-device through Core ML."
     ),
     "sources": SOURCES,
     "datasetEvidence": DATASET_EVIDENCE,
@@ -830,6 +846,22 @@ KB = {
 
 
 def main() -> None:
+    # Attach context/angle/outfit/environment metadata to the original poses and
+    # merge the extended pose library (formal, street, seated, dynamic, cosplay).
+    for pose in POSES:
+        meta = POSE_META.get(pose["id"], {})
+        pose["family"] = pose.get("family", meta.get("family", "standing"))
+        pose["angleClass"] = pose.get("angleClass", meta.get("angleClass", "eyeLevel"))
+        pose["motion"] = pose.get("motion", meta.get("motion"))
+        pose["outfits"] = pose.get("outfits", meta.get("outfits", ["casual"]))
+        pose["environments"] = pose.get("environments", meta.get("environments", ["any"]))
+        if pose["id"] in KEYFRAME_OVERRIDES:
+            pose["keyframes"] = KEYFRAME_OVERRIDES[pose["id"]]
+        pose.setdefault("keyframes", None)
+    for extra in EXTRA_POSES:
+        extra.setdefault("keyframes", None)
+        POSES.append(extra)
+
     # --- integrity checks before writing ---
     source_ids = {s["id"] for s in SOURCES}
     style_ids = set(next(iter(INTENT_STYLE_WEIGHTS.values())).keys())
@@ -860,11 +892,29 @@ def main() -> None:
         "leftElbow", "rightElbow", "leftWrist", "rightWrist", "leftHip", "rightHip", "leftKnee",
         "rightKnee", "leftAnkle", "rightAnkle", "root",
     }
+    valid_outfits = {"any", "casual", "formal", "street", "cosplay", "athletic", "outerwear"}
+    valid_environments = {"any", "nature", "urban", "beach", "cafe", "indoor", "night", "stage", "plain", "unknown"}
+    valid_angles = {"eyeLevel", "lowAngle", "highAngle", "overhead", "dutchTilt", "wideAngle"}
+    valid_motions = {None, "walk", "hairFlip", "spin", "jump", "run", "dance", "sweep", "land", "cast"}
+    pose_ids = [p["id"] for p in POSES]
+    assert len(pose_ids) == len(set(pose_ids)), "duplicate pose ids"
     for pose in POSES:
         assert set(pose["sourceIDs"]) <= source_ids, pose["id"]
         assert set(pose["keypoints"].keys()) <= valid_bones, pose["id"]
         for name, pt in pose["keypoints"].items():
             assert 0 <= pt["x"] <= 1 and 0 <= pt["y"] <= 1, (pose["id"], name)
+        assert pose["angleClass"] in valid_angles, pose["id"]
+        assert set(pose["outfits"]) <= valid_outfits, pose["id"]
+        assert set(pose["environments"]) <= valid_environments, pose["id"]
+        assert pose["motion"] in valid_motions, pose["id"]
+        if pose.get("keyframes"):
+            assert len(pose["keyframes"]) >= 2, pose["id"]
+            for frame in pose["keyframes"]:
+                assert set(frame.keys()) <= valid_bones, pose["id"]
+                for name, pt in frame.items():
+                    assert 0 <= pt["x"] <= 1 and 0 <= pt["y"] <= 1, (pose["id"], "keyframe", name)
+            assert pose["motion"] is not None, pose["id"]
+        assert pose["family"] in {"standing", "closeup", "motion", "lean", "wideAngle", "candid", "seated", "formal", "street", "cosplay", "crouch", "angle", "mirror"}, pose["id"]
     for idea in IDEAS:
         assert set(idea["sourceIDs"]) <= source_ids, idea["id"]
         assert idea["bestFor"] == ["ANY"] or set(idea["bestFor"]) <= intent_ids, idea["id"]
@@ -873,6 +923,58 @@ def main() -> None:
         assert set(idea["dayparts"]) <= {"ANY", "morning", "midday", "goldenHour", "night"}, idea["id"]
     for ev in DATASET_EVIDENCE:
         assert ev["sourceID"] in source_ids, ev["id"]
+
+    if METRICS_PATH.exists():
+        metrics = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
+        train_samples = int(metrics.get("train", {}).get("samples", 0))
+        val_samples = int(metrics.get("val", {}).get("samples", 0))
+        val_auc = float(metrics.get("best_val_auc", 0.0))
+        val_acc = float(metrics.get("val_accuracy_at_best_auc", 0.0))
+        aug = metrics.get("augmentation")
+        augment_note = f" ({aug})" if aug else ""
+        evidence_summary = (
+            f"Trained the FrameMind PoseContextRanker MLP on {train_samples:,} COCO person samples{augment_note} "
+            f"and evaluated on {val_samples:,} held-out person images: validation "
+            f"ROC-AUC {val_auc:.4f}, accuracy {val_acc:.4f}. Inputs combine a 24-d scene context "
+            "vector (environment, people bucket, framing, open side, orientation) with 13 torso-normalized "
+            "COCO joints. Annotations only; captions were reduced to environment buckets."
+        )
+        coco_evidence = {
+            "id": "coco_pose_ranker",
+            "sourceID": "coco_2017",
+            "summary": evidence_summary,
+            "metrics": {
+                "trainSamples": train_samples,
+                "valSamples": val_samples,
+                "valAUC": val_auc,
+                "valAccuracy": val_acc,
+                "bestEpoch": float(metrics.get("best_epoch", 0)),
+                "trainingSeconds": float(metrics.get("training_seconds", 0)),
+            },
+        }
+        if not any(ev["id"] == "coco_pose_ranker" for ev in DATASET_EVIDENCE):
+            DATASET_EVIDENCE.append(coco_evidence)
+        KB["trainedModel"] = {
+            "id": "PoseContextRanker",
+            "version": "1.0.0",
+            "task": "Predicts how well a pose shape fits a scene (environment, people count, framing, open side, orientation); sigmoid compatibility score.",
+            "architecture": "MLP 63 -> 96 -> 48 -> 1 (ReLU, ReLU, sigmoid)",
+            "input": "24-d context vector + 13 torso-normalized COCO joints (39-d)",
+            "output": "Compatibility score in 0...1",
+            "dataset": "COCO 2017 person_keypoints + captions annotations (images not downloaded)",
+            "license": "Annotations CC BY 4.0; model weights MIT",
+            "modelFile": "PoseContextRanker.mlmodel",
+            "trainedAt": metrics.get("trained_at", ""),
+            "inputDim": 63,
+            "contextDim": 24,
+            "poseDim": 39,
+            "trainSamples": train_samples,
+            "valSamples": val_samples,
+            "valAUC": val_auc,
+            "valAccuracy": val_acc,
+        }
+    else:
+        KB.pop("trainedModel", None)
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(KB, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

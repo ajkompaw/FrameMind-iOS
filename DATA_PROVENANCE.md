@@ -1,24 +1,34 @@
 # FrameMind Knowledge Base & Data Provenance
 
-FrameMind ships a **local, inspectable photographer knowledge base** rather than a black-box
-model: `FrameMind/Resources/Knowledge/photographer_knowledge.json` (compiled by
-`Tools/build_knowledge_base.py`). It drives:
+FrameMind ships two local AI layers:
 
-- style ranking per scene (`intentStyleWeights`)
-- EV bias tables and zoom ranges per style and lighting condition (`stylePriors`)
-- the 13 **auto looks** applied to saved HEIF/JPEG photos with Core Image (`looks`)
-- the 9 **pose plans** and their ghost-skeleton overlays + coaching cues (`poses`)
-- the 16 **aesthetic ideas** ranked by scene, style, lighting and time of day (`aestheticIdeas`)
+1. A **curated, inspectable photographer knowledge base** —
+   `FrameMind/Resources/Knowledge/photographer_knowledge.json` (compiled by
+   `Tools/build_knowledge_base.py`). It drives:
+   - style ranking per scene (`intentStyleWeights`)
+   - EV bias tables and zoom ranges per style and lighting condition (`stylePriors`)
+   - the 13 **auto looks** applied to saved HEIF/JPEG photos with Core Image (`looks`)
+   - the **25 pose plans** (including 9 animated dynamic poses) and their ghost-skeleton
+     overlays + coaching cues (`poses`)
+   - the 16 **aesthetic ideas** ranked by scene, style, lighting and time of day (`aestheticIdeas`)
+2. A **trained Core ML model** — `FrameMind/Resources/Models/PoseContextRanker.mlmodel`,
+   trained from COCO 2017 annotations by the reproducible pipeline in `Training/`.
+   `PoseContextModel` runs it on-device and `PoseRanker` blends its scene→pose
+   compatibility score with the curated priors, scanned outfit/environment, composition
+   geometry and sun/shade read.
 
-Every entry references one or more source IDs. The app shows the same source list and dataset
-evidence under **Aesthetic Studio → Sources & method**.
+Every entry references one or more source IDs. The app shows the same source list, dataset
+evidence and model card under **Aesthetic Studio → Sources & method**.
 
-> **What this is — and isn't.** FrameMind does not ship a neural network or redistribute any
-> training images. The bundled JSON is a set of preapplied, source-backed priors: style weights,
-> EV tables, zoom ranges, look recipes, poses and ideas compiled from real photographer education,
-> trend reports and **aggregate statistics we computed from real open photo datasets**. At runtime
-> it is combined with the user's own on-device feedback (SwiftData). Training a custom image model
-> on full datasets remains future work; this knowledge base is the transparent, local foundation.
+> **What this is — and isn't.** The JSON knowledge base is a set of preapplied,
+> source-backed priors compiled from real photographer education, trend reports and
+> **aggregate statistics computed from real open photo datasets**. No dataset images are
+> redistributed. The Core ML model is a small neural network trained on **COCO 2017
+> annotations only** (no images downloaded): it learns which general body shapes occur in
+> which scene contexts, with validation metrics reported in `Training/MODEL_CARD.md`. At
+> runtime both layers are combined with the user's own on-device feedback (SwiftData) and
+> live Vision/ARKit analysis. There is still no learned aesthetic-quality network trained
+> on professional photographs.
 
 ---
 
@@ -35,9 +45,12 @@ evidence under **Aesthetic Studio → Sources & method**.
 | `nikon_golden` | [How to make the most of golden hour with backlighting](https://www.nikon.co.uk/en_GB/learn-and-explore/magazine/tips-and-tricks/make-the-most-of-golden-hour-with-backlighting) | Nikon — landscape photographer Scott Antcliffe | Photographer guide | Backlit exposure compensation, metering discipline, low ISO, silhouette vs balanced exposure |
 | `stills_2026` | [Stills 2026 Trends Report — photography trends summary](https://creativeboom.com/insight/stills-trends-report-demonstrates-how-bold-human-centred-design-is-defining-2026/) | Stills / Tom May, Creative Boom, 2026 | Trend report | Direct flash, grunge/grain, distorted wide-angle, sensory storytelling, human-centred imperfection |
 | `mavie_2026` | [Gen Z Photo Trends 2026: Viral Instagram Aesthetics, Poses & Digicam Vibes](https://maviecollective.in/blogs/journal/gen-z-photo-trends-2026) | Mavie Collective, 2026 | Trend report | Digicam/direct-flash looks, photo dumps, candid and movement poses, detail shots, imperfect frames |
+| `coco_2017` | [COCO 2017 person_keypoints + captions annotations](https://cocodataset.org/#download) | COCO Consortium (Tsung-Yi Lin et al.), 2017 | Open dataset | Real pose/context supervision for the bundled Core ML `PoseContextRanker`; annotations only, images not downloaded |
 
 All articles and datasets are **summarized and transformed** into independent rules, vectors and
-recipes. No article text, dataset image or dataset file is redistributed inside the app.
+recipes. No article text, dataset image or dataset file is redistributed inside the app. The
+COCO 2017 **annotations** are used to train the bundled model weights; no COCO images or caption
+text are shipped or needed at runtime.
 
 ---
 
@@ -112,6 +125,32 @@ Unsplash Dataset Terms (no redistribution of images).
   shallow depth of field, complementary color, etc.) and the use of separate composition, light,
   color and texture concepts.
 
+### 2.4 Trained Core ML pose ranker (COCO 2017 annotations)
+
+`Training/` trains the app's one neural model, `PoseContextRanker.mlmodel`, using **COCO
+2017 annotations only** — `person_keypoints_{train,val}2017.json` and
+`captions_{train,val}2017.json` from <https://cocodataset.org/#download>. No COCO images
+were downloaded; captions were reduced to environment keyword buckets.
+
+| Item | Value |
+|---|---|
+| Train person images with valid pose + caption | 51,234 (from 53,044 images with a person) |
+| Train samples after horizontal-flip augmentation + sampling | 90,000 (capped from a 102,468 pool) |
+| Validation person images (held out, fixed same-environment negatives) | 2,117 |
+| Input | 63 floats: 24-d context (9 environment one-hot, 3 people buckets, 3 framing buckets, 3 open-side buckets, 3 orientation buckets, coverage, normalized people count, center offset) + 39-d pose (13 torso-normalized COCO joints × x, y, visible) |
+| Model | MLP `63 → 96 → 48 → 1`; ReLU hidden layers, dropout 0.10, sigmoid output |
+| Objective | Real (context, pose) pairs vs mismatched pairs (50% same-environment hard negatives, 50% random) |
+| Training | AdamW, lr 1.5e-3, weight decay 1e-4, batch 512, 12 epochs, best epoch 9 by val ROC-AUC; 441.6 s CPU |
+| Validation | **ROC-AUC 0.7897**, **accuracy 0.7156** (held-out val, same-environment negatives) |
+| Export | `NeuralNetworkBuilder` legacy NeuralNetwork spec: `features[63] → innerProduct(96) → ReLU → innerProduct(48) → ReLU → innerProduct(1) → sigmoid → score[1]` |
+| Golden parity | PyTorch 0.51082647 vs NumPy mirror 0.51082641 (exported Core ML model scored on Simulator via `TrainingPipelineTests`) |
+| License | COCO annotations CC BY 4.0; model weights + pipeline MIT |
+
+Full details, intended use, bias and limitations are in [`Training/MODEL_CARD.md`](Training/MODEL_CARD.md)
+and the reproduction steps in [`Training/README.md`](Training/README.md). The first
+unaugmented baseline run (51,234 train samples, 12 epochs) reached ROC-AUC 0.7829; the
+shipped model uses horizontal-flip augmentation and reached 0.7897.
+
 ---
 
 ## 3. Curated rule tables
@@ -126,8 +165,11 @@ Unsplash Dataset Terms (no redistribution of images).
   pose plans.
 - **`LOOKS`**: 13 Core Image recipes (`exposureEV`, brightness, contrast, saturation, vibrance,
   warmth/tint biases, bloom, grain, vignette, fade) with swatches and source references.
-- **`POSES`**: 9 pose plans with photographer-guided instructions, short coach cues, camera hints,
-  common mistakes and normalized skeleton keypoints.
+- **`POSES`**: 25 pose plans (9 animated dynamic poses with 2-3 keyframes; plus formal,
+  street, seated, crouch, cosplay, mirror and angle studies) with photographer-guided
+  instructions, short coach cues, camera hints, common mistakes, family/angle/outfit/
+  environment tags and normalized skeleton keypoints. Metadata lives in
+  `Tools/pose_library_extras.py`.
 - **`IDEAS`**: 16 aesthetic ideas tagged by intent, style, lighting condition and daypart.
 
 ### Integrity checks (run in CI tests)
@@ -153,10 +195,19 @@ Unsplash Dataset Terms (no redistribution of images).
    limits. Its zoom range replaces the generic fallback range, with subject-size correction,
    learned-zoom blending, front-camera cap and hardware clamping.
 3. **`AestheticAdvisor`** ranks ideas by scene intent, selected style, lighting condition and
-   daypart (local time; no location/weather).
-4. **`PoseAdvisor`** ranks poses by scene intent, selected style and the style's curated pose IDs.
-   The top suggestion becomes the ghost pose plan + coach cue; the user can pin another pose.
-5. **`PhotoGrader`** applies the active look's Core Image recipe to saved HEIF/JPEG captures.
+   daypart (local device clock; optional location is used only by `SunAdvisor`/`SolarMath` for sun geometry, never for weather).
+4. **`PoseRanker`** ranks all 25 poses with curated style/intent priors, the trained Core ML
+   compatibility score, detected outfit (`formal`, `casual`, `street`, `cosplay`, `athletic`,
+   `outerwear`), scanned environment, composition (leading lines, symmetry, natural frame,
+   open side) and sun/shade read. The top suggestion becomes the animated ghost pose plan
+   + coach cue unless the user pins or clears a pose.
+5. **`GazeAdvisor`, `SunAdvisor`, `CompositionAnalyzer`, `SurroundingsClassifier`** run purely
+   on-device to produce the eye/look target, sun/shadow placement advice, composition
+   overlay and environment/outfit buckets used above. `SolarMath` uses optional location +
+   compass; without permission the sun advisor falls back to frame analysis.
+6. **`ARPoseStudioView`** uses ARKit horizontal raycasts + RealityKit to place the 3D pose
+   ghost at a real floor spot; it needs no data or network.
+7. **`PhotoGrader`** applies the active look's Core Image recipe to saved HEIF/JPEG captures.
    ProRAW is never graded; the live preview stays neutral so Vision, metering and focus operate on
    the true scene.
 
@@ -173,7 +224,12 @@ Unsplash Dataset Terms (no redistribution of images).
 - **AVA** — research dataset from Murray et al.; not redistributed.
 - **Articles / guides** — summarized and paraphrased with links for attribution; no long excerpts
   are reproduced. Photographers and authors retain all rights to their original work.
-- **FrameMind code and compiled knowledge tables** — MIT License (see `LICENSE`).
+- **COCO 2017 annotations** — © COCO Consortium; annotations are licensed under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). COCO images remain under their
+  respective Flickr licenses and were **not downloaded or redistributed**. Captions were used
+  only transiently to derive environment keyword buckets for training; no caption text ships.
+- **Training pipeline code, `PoseContextRanker` weights and compiled knowledge tables** —
+  MIT License (see `LICENSE`).
 
 If you use the bundled knowledge base in research, cite the original datasets/articles above and
 FrameMind (`https://github.com/ajkompaw/FrameMind-iOS`).
@@ -187,7 +243,17 @@ python Tools/build_knowledge_base.py
 ```
 
 The script validates cross-references, ranges and source IDs before writing
-`FrameMind/Resources/Knowledge/photographer_knowledge.json`. The optional helper
+`FrameMind/Resources/Knowledge/photographer_knowledge.json`. When
+`Training/artifacts/metrics.json` is present it also embeds the trained model card and
+COCO dataset evidence.
+
+To retrain and re-export the model, follow [`Training/README.md`](Training/README.md):
+
+```bash
+python Training/train_pose_ranker.py --annotations ./annotations --out Training/artifacts
+python Training/export_coreml.py        # needs coremltools; copies .mlmodel into app resources
+python Tools/build_knowledge_base.py    # refresh the bundled model card/metrics
+``` The optional helper
 `Tools/analyze_unsplash_lite.py` reproduces the Unsplash Lite queries and tone sampling if you have
 `duckdb` and `Pillow` installed; it downloads thumbnails transiently and writes only aggregates.
 
@@ -198,7 +264,31 @@ The script validates cross-references, ranges and source IDs before writing
 - These are **curated priors**, not weights learned by training a vision model on full-resolution
   photos. They are deliberately transparent and small enough to ship in an offline app.
 - Caption-based slicing of Unsplash photos is approximate and was only used for aggregate trends.
+- **No learned image-quality model yet.** `PoseContextRanker` is trained from COCO
+  annotations, not from professional portfolio judgments; it learns scene/pose co-occurrence
+  and general body geometry, and can reflect dataset biases (for example, COCO's caption
+  vocabulary skews toward everyday scenes rather than high-fashion or cosplay contexts). It
+  is deliberately one signal among curated photographer rules, scanned geometry and the
+  user's local feedback. See `Training/MODEL_CARD.md` for metrics and limitations.
+- **Outfit detection is label-based.** `SurroundingsClassifier` maps Vision classification
+  labels (for example "suit", "hoodie", "costume") into outfit families; it is not a dedicated
+  clothing parser and can miss dark/monochrome or partially occluded outfits. Confidence and
+  evidence labels are shown in Aesthetic Studio.
+- **Sun/shadow geometry needs optional location.** Without location permission the app
+  estimates light direction from the frame's brightest side and backlight; with location,
+  solar altitude/azimuth is approximate (~1-2°) and heading accuracy depends on the compass.
+  Indoors the sun advisor intentionally switches to window/lamplight guidance.
+- **Eyes are a coarse gaze heuristic.** Landmark contour aspect ratio and pupil offset do not
+  replace calibrated eye tracking; glasses, hair, head angle, and small faces reduce accuracy.
+  The app shows the detected eye rings so users can see what was read.
+- **AR placement depends on device and lighting.** `ARWorldTrackingConfiguration` needs an
+  ARKit-capable iPhone and a textured floor; featureless carpets or very dark rooms may delay
+  raycasts. The AR scene is a 2.5D mannequin projected onto a vertical plane at the floor
+  anchor (not a full 3D body mesh), and it requires the rear camera.
+- Caption-based slicing of Unsplash photos and COCO captions is approximate and was only used
+  for aggregate trends / environment buckets.
 - Look recipes are starting points; skin-tone preservation (especially deeper skin tones) should be
   validated on real devices and can be tuned per look with the same JSON schema.
 - A future version can add an optional offline-trained Core ML aesthetic scorer trained on
-  permissively licensed data, using the same `StylePrior`/look/pose schema as its output layer.
+  permissively licensed photography with explicit photographer ratings, using the same
+  `StylePrior`/look/pose schema as its output layer.

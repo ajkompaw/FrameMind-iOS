@@ -6,6 +6,7 @@ enum CoachCategory: String, Sendable, CaseIterable {
     case angle
     case framing
     case pose
+    case gaze
 
     /// SF Symbol shown in the single-line coaching pill.
     var symbol: String {
@@ -14,6 +15,7 @@ enum CoachCategory: String, Sendable, CaseIterable {
         case .angle: return "gyroscope"
         case .framing: return "viewfinder"
         case .pose: return "figure.arms.open"
+        case .gaze: return "eye.fill"
         }
     }
 }
@@ -42,19 +44,27 @@ struct CoachInput: Sendable, Equatable {
     /// Optional active pose plan from the bundled pose library. When present, the
     /// coach uses its photographer-written cue once lighting, angle and framing pass.
     let posePlan: PosePreset?
+    /// Live eye/look-target insight.
+    let gaze: GazeInsight?
+    /// Sun / shade placement insight.
+    let sun: SunInsight?
 
     init(
         snapshot: SceneSnapshot,
         motion: MotionSnapshot,
         shutterDuration: TimeInterval,
         timestamp: TimeInterval,
-        posePlan: PosePreset? = nil
+        posePlan: PosePreset? = nil,
+        gaze: GazeInsight? = nil,
+        sun: SunInsight? = nil
     ) {
         self.snapshot = snapshot
         self.motion = motion
         self.shutterDuration = shutterDuration
         self.timestamp = timestamp
         self.posePlan = posePlan
+        self.gaze = gaze
+        self.sun = sun
     }
 
     var shutterRisk: Bool {

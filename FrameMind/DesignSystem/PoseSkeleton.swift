@@ -23,15 +23,56 @@ enum PoseSkeleton {
     ]
 
     /// Maps a pose plan's normalized keypoints into a rectangle. Keypoints are
-    /// top-left normalized, so they map directly to view coordinates.
-    static func points(for pose: PosePreset, in rect: CGRect) -> [BodyJoint: CGPoint] {
+    /// top-left normalized, so they map directly to view coordinates. For dynamic
+    /// poses, `phase` (in cycles, wrapped automatically) blends between authored
+    /// keyframes so the ghost skeleton animates.
+    static func points(for pose: PosePreset, in rect: CGRect, phase: Double? = nil) -> [BodyJoint: CGPoint] {
+        let resolvedKeypoints = keypoints(for: pose, phase: phase)
         var result: [BodyJoint: CGPoint] = [:]
-        for (key, value) in pose.keypoints {
+        for (key, value) in resolvedKeypoints {
             guard let joint = BodyJoint(rawValue: key) else { continue }
             result[joint] = CGPoint(
                 x: rect.minX + CGFloat(value.x) * rect.width,
                 y: rect.minY + CGFloat(value.y) * rect.height
             )
+        }
+        return result
+    }
+
+    /// Returns the base keypoints or a smooth interpolation between consecutive
+    /// keyframes. `phase` is in cycles (0...1 is one full loop).
+    static func keypoints(for pose: PosePreset, phase: Double?) -> [String: PosePoint] {
+        guard let frames = pose.keyframes, frames.count >= 2, let phase, phase.isFinite else {
+            return pose.keypoints
+        }
+        let wrapped = phase - phase.rounded(.down)
+        let position = wrapped * Double(frames.count)
+        let lowerIndex = Int(position) % frames.count
+        let upperIndex = (lowerIndex + 1) % frames.count
+        let fraction = position - position.rounded(.down)
+        // Smoothstep avoids snapping at each keyframe.
+        let t = fraction * fraction * (3 - 2 * fraction)
+        let a = frames[lowerIndex]
+        let b = frames[upperIndex]
+
+        var result: [String: PosePoint] = [:]
+        let keys = Set(a.keys).union(b.keys)
+        for key in keys {
+            let first = a[key] ?? pose.keypoints[key]
+            let second = b[key] ?? pose.keypoints[key]
+            switch (first, second) {
+            case let (p0?, p1?):
+                result[key] = PosePoint(
+                    x: p0.x + (p1.x - p0.x) * t,
+                    y: p0.y + (p1.y - p0.y) * t
+                )
+            case let (p0?, nil):
+                result[key] = p0
+            case let (nil, p1?):
+                result[key] = p1
+            case (nil, nil):
+                break
+            }
         }
         return result
     }

@@ -2,7 +2,7 @@
   "version": "1.0.0",
   "title": "FrameMind Photographer Knowledge Base",
   "compiled": "2026-12-24",
-  "notes": "A local, inspectable knowledge base - not a neural network. Style weights, EV tables, zoom ranges, looks, pose plans and aesthetic ideas were compiled from real photographer education and aggregate statistics of open photo datasets (Unsplash Lite 1.4.0, MIT-Adobe FiveK, AVA). The Unsplash aggregates were computed for FrameMind: 25,000-photo EXIF/aspect query plus a 456-photo tone sample. No source images or dataset files are redistributed. FrameMind combines these priors with on-device feedback.",
+  "notes": "The JSON layer is an inspectable knowledge base compiled from real photographer education and aggregate statistics of open photo datasets (Unsplash Lite 1.4.0, MIT-Adobe FiveK, AVA). The Unsplash aggregates were computed for FrameMind: 25,000-photo EXIF/aspect query plus a 456-photo tone sample. No source images or dataset files are redistributed. FrameMind also bundles PoseContextRanker.mlmodel, a small Core ML neural network trained from COCO 2017 person_keypoints + caption annotations; its model card is in trainedModel and Training/MODEL_CARD.md. All inference runs on-device through Core ML.",
   "sources": [
     {
       "id": "unsplash_lite",
@@ -93,6 +93,16 @@
       "kind": "trend_report",
       "license": "Public article; summarized and paraphrased",
       "usedFor": "Digicam and direct-flash looks, photo dumps, candid movement poses, detail shots and imperfect frames."
+    },
+    {
+      "id": "coco_2017",
+      "title": "COCO 2017 person_keypoints + captions annotations",
+      "author": "COCO Consortium (Tsung-Yi Lin et al.)",
+      "year": "2017",
+      "url": "https://cocodataset.org/#download",
+      "kind": "open_dataset",
+      "license": "Annotations CC BY 4.0; images were not downloaded or redistributed",
+      "usedFor": "Real pose/context supervision for the bundled PoseContextRanker Core ML model: 17-joint person poses paired with caption-derived environment buckets. Only annotations are used; no COCO images ship with the app."
     }
   ],
   "datasetEvidence": [
@@ -177,6 +187,19 @@
         "images": 250000,
         "semanticTags": 66,
         "styleTags": 14
+      }
+    },
+    {
+      "id": "coco_pose_ranker",
+      "sourceID": "coco_2017",
+      "summary": "Trained the FrameMind PoseContextRanker MLP on 90,000 COCO person samples (2x pool, sampled to 90,000) and evaluated on 2,117 held-out person images: validation ROC-AUC 0.7897, accuracy 0.7156. Inputs combine a 24-d scene context vector (environment, people bucket, framing, open side, orientation) with 13 torso-normalized COCO joints. Annotations only; captions were reduced to environment buckets.",
+      "metrics": {
+        "trainSamples": 90000,
+        "valSamples": 2117,
+        "valAUC": 0.7897,
+        "valAccuracy": 0.7156,
+        "bestEpoch": 9.0,
+        "trainingSeconds": 441.6
       }
     }
   ],
@@ -1133,7 +1156,24 @@
       "sourceIDs": [
         "hsm_pose",
         "slr_pose"
-      ]
+      ],
+      "family": "standing",
+      "angleClass": "eyeLevel",
+      "motion": null,
+      "outfits": [
+        "casual",
+        "street",
+        "formal"
+      ],
+      "environments": [
+        "urban",
+        "indoor",
+        "cafe",
+        "plain",
+        "nature",
+        "beach"
+      ],
+      "keyframes": null
     },
     {
       "id": "overShoulder",
@@ -1223,7 +1263,27 @@
         "mavie_2026",
         "hsm_pose",
         "slr_pose"
-      ]
+      ],
+      "family": "standing",
+      "angleClass": "eyeLevel",
+      "motion": null,
+      "outfits": [
+        "casual",
+        "formal",
+        "street",
+        "cosplay"
+      ],
+      "environments": [
+        "urban",
+        "nature",
+        "beach",
+        "indoor",
+        "cafe",
+        "night",
+        "stage",
+        "plain"
+      ],
+      "keyframes": null
     },
     {
       "id": "chinDown",
@@ -1295,7 +1355,24 @@
         "hsm_pose",
         "slr_pose",
         "ava"
-      ]
+      ],
+      "family": "closeup",
+      "angleClass": "eyeLevel",
+      "motion": null,
+      "outfits": [
+        "casual",
+        "formal",
+        "street",
+        "cosplay"
+      ],
+      "environments": [
+        "indoor",
+        "plain",
+        "cafe",
+        "stage",
+        "urban"
+      ],
+      "keyframes": null
     },
     {
       "id": "walking",
@@ -1385,6 +1462,148 @@
         "hsm_pose",
         "slr_pose",
         "mavie_2026"
+      ],
+      "family": "motion",
+      "angleClass": "eyeLevel",
+      "motion": "walk",
+      "outfits": [
+        "casual",
+        "street",
+        "formal",
+        "cosplay"
+      ],
+      "environments": [
+        "urban",
+        "nature",
+        "beach",
+        "cafe",
+        "plain"
+      ],
+      "keyframes": [
+        {
+          "nose": {
+            "x": 0.5,
+            "y": 0.1
+          },
+          "neck": {
+            "x": 0.5,
+            "y": 0.18
+          },
+          "leftShoulder": {
+            "x": 0.42,
+            "y": 0.24
+          },
+          "rightShoulder": {
+            "x": 0.58,
+            "y": 0.24
+          },
+          "leftElbow": {
+            "x": 0.36,
+            "y": 0.36
+          },
+          "leftWrist": {
+            "x": 0.33,
+            "y": 0.47
+          },
+          "rightElbow": {
+            "x": 0.66,
+            "y": 0.35
+          },
+          "rightWrist": {
+            "x": 0.69,
+            "y": 0.44
+          },
+          "leftHip": {
+            "x": 0.44,
+            "y": 0.5
+          },
+          "rightHip": {
+            "x": 0.56,
+            "y": 0.5
+          },
+          "root": {
+            "x": 0.5,
+            "y": 0.5
+          },
+          "leftKnee": {
+            "x": 0.4,
+            "y": 0.7
+          },
+          "leftAnkle": {
+            "x": 0.34,
+            "y": 0.9
+          },
+          "rightKnee": {
+            "x": 0.6,
+            "y": 0.68
+          },
+          "rightAnkle": {
+            "x": 0.66,
+            "y": 0.88
+          }
+        },
+        {
+          "nose": {
+            "x": 0.5,
+            "y": 0.095
+          },
+          "neck": {
+            "x": 0.5,
+            "y": 0.175
+          },
+          "leftShoulder": {
+            "x": 0.42,
+            "y": 0.235
+          },
+          "rightShoulder": {
+            "x": 0.58,
+            "y": 0.235
+          },
+          "leftElbow": {
+            "x": 0.36,
+            "y": 0.35
+          },
+          "leftWrist": {
+            "x": 0.31,
+            "y": 0.43
+          },
+          "rightElbow": {
+            "x": 0.66,
+            "y": 0.36
+          },
+          "rightWrist": {
+            "x": 0.69,
+            "y": 0.48
+          },
+          "leftHip": {
+            "x": 0.44,
+            "y": 0.495
+          },
+          "rightHip": {
+            "x": 0.56,
+            "y": 0.495
+          },
+          "root": {
+            "x": 0.5,
+            "y": 0.495
+          },
+          "leftKnee": {
+            "x": 0.6,
+            "y": 0.68
+          },
+          "leftAnkle": {
+            "x": 0.66,
+            "y": 0.88
+          },
+          "rightKnee": {
+            "x": 0.4,
+            "y": 0.7
+          },
+          "rightAnkle": {
+            "x": 0.34,
+            "y": 0.9
+          }
+        }
       ]
     },
     {
@@ -1474,7 +1693,25 @@
       "sourceIDs": [
         "hsm_pose",
         "stills_2026"
-      ]
+      ],
+      "family": "lean",
+      "angleClass": "eyeLevel",
+      "motion": null,
+      "outfits": [
+        "casual",
+        "street",
+        "formal",
+        "cosplay"
+      ],
+      "environments": [
+        "urban",
+        "cafe",
+        "indoor",
+        "nature",
+        "night",
+        "plain"
+      ],
+      "keyframes": null
     },
     {
       "id": "wideStance",
@@ -1560,7 +1797,25 @@
       "sourceIDs": [
         "stills_2026",
         "mavie_2026"
-      ]
+      ],
+      "family": "wideAngle",
+      "angleClass": "wideAngle",
+      "motion": null,
+      "outfits": [
+        "street",
+        "casual",
+        "cosplay",
+        "athletic"
+      ],
+      "environments": [
+        "urban",
+        "plain",
+        "stage",
+        "nature",
+        "beach",
+        "night"
+      ],
+      "keyframes": null
     },
     {
       "id": "handsPockets",
@@ -1648,7 +1903,24 @@
       "sourceIDs": [
         "hsm_pose",
         "mavie_2026"
-      ]
+      ],
+      "family": "standing",
+      "angleClass": "eyeLevel",
+      "motion": null,
+      "outfits": [
+        "casual",
+        "street",
+        "formal",
+        "outerwear"
+      ],
+      "environments": [
+        "urban",
+        "nature",
+        "indoor",
+        "cafe",
+        "plain"
+      ],
+      "keyframes": null
     },
     {
       "id": "midLaugh",
@@ -1736,7 +2008,25 @@
       "sourceIDs": [
         "slr_pose",
         "mavie_2026"
-      ]
+      ],
+      "family": "candid",
+      "angleClass": "eyeLevel",
+      "motion": null,
+      "outfits": [
+        "casual",
+        "street",
+        "formal",
+        "cosplay"
+      ],
+      "environments": [
+        "cafe",
+        "urban",
+        "indoor",
+        "nature",
+        "beach",
+        "plain"
+      ],
+      "keyframes": null
     },
     {
       "id": "cafeCandid",
@@ -1825,6 +2115,3002 @@
         "mavie_2026",
         "hsm_pose",
         "slr_pose"
+      ],
+      "family": "seated",
+      "angleClass": "eyeLevel",
+      "motion": null,
+      "outfits": [
+        "casual",
+        "formal",
+        "street"
+      ],
+      "environments": [
+        "cafe",
+        "indoor",
+        "urban",
+        "night"
+      ],
+      "keyframes": null
+    },
+    {
+      "id": "suitAdjust",
+      "name": "Lapel Adjust",
+      "vibe": "Tailored, confident, editorial",
+      "symbol": "person.crop.circle",
+      "bestFor": [
+        "PORTRAIT_HALF",
+        "PORTRAIT_FULL",
+        "GROUP_SHOT"
+      ],
+      "styles": [
+        "cinematicHalfBody",
+        "cleanHeadshot",
+        "moodyCinema",
+        "filmDiary",
+        "softMinimal"
+      ],
+      "instruction": "Angle the shoulders 35-45 degrees, weight on the back foot, and have one hand adjust the lapel or jacket button. Chin level, eyes to the lens.",
+      "coachingCue": "Angle the shoulders, adjust the lapel, weight on the back foot.",
+      "cameraHint": "Shoot from chest height at 1.4x-1.8x; keep the hands in the upper third.",
+      "avoid": "Hunching the wrist or gripping the jacket; let the fingers rest lightly.",
+      "keypoints": {
+        "nose": {
+          "x": 0.48,
+          "y": 0.1
+        },
+        "neck": {
+          "x": 0.5,
+          "y": 0.18
+        },
+        "leftShoulder": {
+          "x": 0.42,
+          "y": 0.25
+        },
+        "rightShoulder": {
+          "x": 0.58,
+          "y": 0.25
+        },
+        "leftElbow": {
+          "x": 0.38,
+          "y": 0.39
+        },
+        "leftWrist": {
+          "x": 0.44,
+          "y": 0.52
+        },
+        "rightElbow": {
+          "x": 0.68,
+          "y": 0.36
+        },
+        "rightWrist": {
+          "x": 0.59,
+          "y": 0.32
+        },
+        "leftHip": {
+          "x": 0.45,
+          "y": 0.52
+        },
+        "rightHip": {
+          "x": 0.57,
+          "y": 0.52
+        },
+        "root": {
+          "x": 0.51,
+          "y": 0.52
+        },
+        "leftKnee": {
+          "x": 0.47,
+          "y": 0.73
+        },
+        "rightKnee": {
+          "x": 0.55,
+          "y": 0.73
+        },
+        "leftAnkle": {
+          "x": 0.46,
+          "y": 0.93
+        },
+        "rightAnkle": {
+          "x": 0.58,
+          "y": 0.93
+        }
+      },
+      "sourceIDs": [
+        "hsm_pose",
+        "stills_2026",
+        "unsplash_lite"
+      ],
+      "family": "formal",
+      "angleClass": "eyeLevel",
+      "motion": null,
+      "outfits": [
+        "formal"
+      ],
+      "environments": [
+        "indoor",
+        "plain",
+        "urban",
+        "cafe",
+        "stage"
+      ],
+      "keyframes": null
+    },
+    {
+      "id": "gownLine",
+      "name": "Gown Line",
+      "vibe": "Elegant, elongated, red-carpet calm",
+      "symbol": "sparkles",
+      "bestFor": [
+        "PORTRAIT_FULL",
+        "PORTRAIT_HALF",
+        "BACKLIT_SUBJECT"
+      ],
+      "styles": [
+        "cinematicHalfBody",
+        "goldenHour",
+        "moodyCinema",
+        "filmDiary",
+        "softMinimal"
+      ],
+      "instruction": "Turn the body 45 degrees, cross one ankle in front of the other, rest one hand at the waist and let the other arm hang softly away from the body.",
+      "coachingCue": "Cross the ankles, hand at the waist, and lengthen through the crown of the head.",
+      "cameraHint": "Lower the phone slightly and shoot at 1.2x-1.6x to lengthen the line.",
+      "avoid": "Squaring the shoulders or planting both feet flat and wide.",
+      "keypoints": {
+        "nose": {
+          "x": 0.48,
+          "y": 0.09
+        },
+        "neck": {
+          "x": 0.5,
+          "y": 0.17
+        },
+        "leftShoulder": {
+          "x": 0.42,
+          "y": 0.23
+        },
+        "rightShoulder": {
+          "x": 0.58,
+          "y": 0.23
+        },
+        "leftElbow": {
+          "x": 0.34,
+          "y": 0.35
+        },
+        "leftWrist": {
+          "x": 0.45,
+          "y": 0.46
+        },
+        "rightElbow": {
+          "x": 0.66,
+          "y": 0.36
+        },
+        "rightWrist": {
+          "x": 0.67,
+          "y": 0.51
+        },
+        "leftHip": {
+          "x": 0.45,
+          "y": 0.49
+        },
+        "rightHip": {
+          "x": 0.57,
+          "y": 0.49
+        },
+        "root": {
+          "x": 0.51,
+          "y": 0.49
+        },
+        "leftKnee": {
+          "x": 0.48,
+          "y": 0.7
+        },
+        "rightKnee": {
+          "x": 0.52,
+          "y": 0.71
+        },
+        "leftAnkle": {
+          "x": 0.43,
+          "y": 0.93
+        },
+        "rightAnkle": {
+          "x": 0.55,
+          "y": 0.92
+        }
+      },
+      "sourceIDs": [
+        "hsm_pose",
+        "stills_2026",
+        "adobe_golden"
+      ],
+      "family": "formal",
+      "angleClass": "eyeLevel",
+      "motion": null,
+      "outfits": [
+        "formal"
+      ],
+      "environments": [
+        "indoor",
+        "plain",
+        "stage",
+        "urban",
+        "cafe",
+        "nature"
+      ],
+      "keyframes": null
+    },
+    {
+      "id": "streetCross",
+      "name": "Street Cross",
+      "vibe": "Bold, arms crossed, low-angle attitude",
+      "symbol": "building.2.fill",
+      "bestFor": [
+        "PORTRAIT_HALF",
+        "PORTRAIT_FULL",
+        "GROUP_SHOT",
+        "GENERAL"
+      ],
+      "styles": [
+        "street",
+        "y2kFlash",
+        "moodyCinema",
+        "filmDiary",
+        "candid"
+      ],
+      "instruction": "Feet wider than the shoulders, weight on one leg, arms loosely crossed with hands resting on the opposite elbows. Angle the torso slightly and keep the chin level.",
+      "coachingCue": "Feet wide, arms loosely crossed, chin level - look past the lens.",
+      "cameraHint": "Drop the phone to waist height, tilt up slightly, and keep the subject centered with strong verticals.",
+      "avoid": "Clenching the hands or hunching the shoulders; keep the arms loose and the chest open.",
+      "keypoints": {
+        "nose": {
+          "x": 0.5,
+          "y": 0.1
+        },
+        "neck": {
+          "x": 0.5,
+          "y": 0.18
+        },
+        "leftShoulder": {
+          "x": 0.41,
+          "y": 0.25
+        },
+        "rightShoulder": {
+          "x": 0.59,
+          "y": 0.25
+        },
+        "leftElbow": {
+          "x": 0.37,
+          "y": 0.38
+        },
+        "leftWrist": {
+          "x": 0.58,
+          "y": 0.4
+        },
+        "rightElbow": {
+          "x": 0.63,
+          "y": 0.38
+        },
+        "rightWrist": {
+          "x": 0.42,
+          "y": 0.4
+        },
+        "leftHip": {
+          "x": 0.44,
+          "y": 0.51
+        },
+        "rightHip": {
+          "x": 0.57,
+          "y": 0.51
+        },
+        "root": {
+          "x": 0.5,
+          "y": 0.51
+        },
+        "leftKnee": {
+          "x": 0.38,
+          "y": 0.71
+        },
+        "rightKnee": {
+          "x": 0.62,
+          "y": 0.71
+        },
+        "leftAnkle": {
+          "x": 0.32,
+          "y": 0.92
+        },
+        "rightAnkle": {
+          "x": 0.68,
+          "y": 0.92
+        }
+      },
+      "sourceIDs": [
+        "hsm_pose",
+        "stills_2026",
+        "mavie_2026"
+      ],
+      "family": "street",
+      "angleClass": "lowAngle",
+      "motion": null,
+      "outfits": [
+        "street",
+        "casual",
+        "cosplay"
+      ],
+      "environments": [
+        "urban",
+        "plain",
+        "stage",
+        "night"
+      ],
+      "keyframes": null
+    },
+    {
+      "id": "sittingSteps",
+      "name": "Sitting on Steps",
+      "vibe": "Grounded, relaxed, urban-candid",
+      "symbol": "chair.lounge.fill",
+      "bestFor": [
+        "PORTRAIT_FULL",
+        "PORTRAIT_HALF",
+        "GENERAL",
+        "GROUP_SHOT"
+      ],
+      "styles": [
+        "candid",
+        "filmDiary",
+        "street",
+        "softMinimal",
+        "fullBody"
+      ],
+      "instruction": "Sit toward the front edge of the step, elbows or hands resting on the knees, body angled to the camera. Let one foot sit a step lower for a relaxed line.",
+      "coachingCue": "Sit forward on the step, hands on the knees, angle the body slightly.",
+      "cameraHint": "Shoot from around eye level or just above; use the steps as leading lines.",
+      "avoid": "Slumping back or letting the hands hang between the knees.",
+      "keypoints": {
+        "nose": {
+          "x": 0.48,
+          "y": 0.15
+        },
+        "neck": {
+          "x": 0.5,
+          "y": 0.23
+        },
+        "leftShoulder": {
+          "x": 0.41,
+          "y": 0.29
+        },
+        "rightShoulder": {
+          "x": 0.58,
+          "y": 0.29
+        },
+        "leftElbow": {
+          "x": 0.35,
+          "y": 0.42
+        },
+        "leftWrist": {
+          "x": 0.44,
+          "y": 0.52
+        },
+        "rightElbow": {
+          "x": 0.65,
+          "y": 0.42
+        },
+        "rightWrist": {
+          "x": 0.57,
+          "y": 0.52
+        },
+        "leftHip": {
+          "x": 0.43,
+          "y": 0.55
+        },
+        "rightHip": {
+          "x": 0.57,
+          "y": 0.55
+        },
+        "root": {
+          "x": 0.5,
+          "y": 0.55
+        },
+        "leftKnee": {
+          "x": 0.38,
+          "y": 0.7
+        },
+        "rightKnee": {
+          "x": 0.62,
+          "y": 0.7
+        },
+        "leftAnkle": {
+          "x": 0.36,
+          "y": 0.9
+        },
+        "rightAnkle": {
+          "x": 0.64,
+          "y": 0.9
+        }
+      },
+      "sourceIDs": [
+        "hsm_pose",
+        "slr_pose",
+        "mavie_2026"
+      ],
+      "family": "seated",
+      "angleClass": "highAngle",
+      "motion": null,
+      "outfits": [
+        "casual",
+        "street",
+        "formal"
+      ],
+      "environments": [
+        "urban",
+        "nature",
+        "cafe",
+        "plain",
+        "indoor"
+      ],
+      "keyframes": null
+    },
+    {
+      "id": "crouchLow",
+      "name": "Crouch & Look Up",
+      "vibe": "Streetwear, confident, graphic shape",
+      "symbol": "arrow.down.right.and.arrow.up.left",
+      "bestFor": [
+        "PORTRAIT_FULL",
+        "GENERAL"
+      ],
+      "styles": [
+        "street",
+        "y2kFlash",
+        "moodyCinema",
+        "filmDiary"
+      ],
+      "instruction": "Crouch low on the balls of the feet, one knee higher, one forearm resting on the raised knee, the other hand relaxed. Look just past the lens.",
+      "coachingCue": "Crouch low, one forearm on the knee, chin slightly up.",
+      "cameraHint": "Get low too: phone near the ground, tilted up a touch for a heroic angle.",
+      "avoid": "Sitting fully down or rounding the back; keep the chest lifted.",
+      "keypoints": {
+        "nose": {
+          "x": 0.5,
+          "y": 0.22
+        },
+        "neck": {
+          "x": 0.5,
+          "y": 0.3
+        },
+        "leftShoulder": {
+          "x": 0.41,
+          "y": 0.35
+        },
+        "rightShoulder": {
+          "x": 0.59,
+          "y": 0.35
+        },
+        "leftElbow": {
+          "x": 0.33,
+          "y": 0.47
+        },
+        "leftWrist": {
+          "x": 0.4,
+          "y": 0.62
+        },
+        "rightElbow": {
+          "x": 0.67,
+          "y": 0.43
+        },
+        "rightWrist": {
+          "x": 0.6,
+          "y": 0.52
+        },
+        "leftHip": {
+          "x": 0.43,
+          "y": 0.58
+        },
+        "rightHip": {
+          "x": 0.57,
+          "y": 0.58
+        },
+        "root": {
+          "x": 0.5,
+          "y": 0.58
+        },
+        "leftKnee": {
+          "x": 0.35,
+          "y": 0.72
+        },
+        "rightKnee": {
+          "x": 0.62,
+          "y": 0.75
+        },
+        "leftAnkle": {
+          "x": 0.32,
+          "y": 0.92
+        },
+        "rightAnkle": {
+          "x": 0.6,
+          "y": 0.92
+        }
+      },
+      "sourceIDs": [
+        "stills_2026",
+        "mavie_2026",
+        "hsm_pose"
+      ],
+      "family": "crouch",
+      "angleClass": "lowAngle",
+      "motion": null,
+      "outfits": [
+        "street",
+        "cosplay",
+        "casual"
+      ],
+      "environments": [
+        "urban",
+        "nature",
+        "stage",
+        "plain"
+      ],
+      "keyframes": null
+    },
+    {
+      "id": "overheadLie",
+      "name": "Overhead Flat-Lay Portrait",
+      "vibe": "Editorial, dreamy, graphic",
+      "symbol": "arrow.down.to.line",
+      "bestFor": [
+        "PORTRAIT_FULL",
+        "PORTRAIT_HALF",
+        "GENERAL"
+      ],
+      "styles": [
+        "softMinimal",
+        "filmDiary",
+        "ruleOfThirds",
+        "moodyCinema",
+        "cinematicHalfBody"
+      ],
+      "instruction": "Have the subject lie on a clean patch of grass, floor or sand with arms relaxed above the head or framing the face. Shoot straight down.",
+      "coachingCue": "Lie flat, arms relaxed past the head, and shoot straight down.",
+      "cameraHint": "Hold the phone directly overhead, parallel to the ground; use 1x and check for shadow.",
+      "avoid": "Shooting at an angle that hides one arm or turns the pose into a steep perspective.",
+      "keypoints": {
+        "nose": {
+          "x": 0.5,
+          "y": 0.12
+        },
+        "neck": {
+          "x": 0.5,
+          "y": 0.2
+        },
+        "leftShoulder": {
+          "x": 0.4,
+          "y": 0.22
+        },
+        "rightShoulder": {
+          "x": 0.6,
+          "y": 0.22
+        },
+        "leftElbow": {
+          "x": 0.28,
+          "y": 0.15
+        },
+        "leftWrist": {
+          "x": 0.18,
+          "y": 0.1
+        },
+        "rightElbow": {
+          "x": 0.72,
+          "y": 0.15
+        },
+        "rightWrist": {
+          "x": 0.82,
+          "y": 0.1
+        },
+        "leftHip": {
+          "x": 0.44,
+          "y": 0.56
+        },
+        "rightHip": {
+          "x": 0.56,
+          "y": 0.56
+        },
+        "root": {
+          "x": 0.5,
+          "y": 0.56
+        },
+        "leftKnee": {
+          "x": 0.4,
+          "y": 0.74
+        },
+        "rightKnee": {
+          "x": 0.61,
+          "y": 0.74
+        },
+        "leftAnkle": {
+          "x": 0.34,
+          "y": 0.92
+        },
+        "rightAnkle": {
+          "x": 0.68,
+          "y": 0.92
+        }
+      },
+      "sourceIDs": [
+        "stills_2026",
+        "hsm_pose",
+        "ava"
+      ],
+      "family": "angle",
+      "angleClass": "overhead",
+      "motion": null,
+      "outfits": [
+        "casual",
+        "formal",
+        "cosplay"
+      ],
+      "environments": [
+        "indoor",
+        "nature",
+        "beach",
+        "plain",
+        "stage"
+      ],
+      "keyframes": null
+    },
+    {
+      "id": "mirrorSelfie",
+      "name": "Mirror Selfie",
+      "vibe": "Casual, candid, Y2K scrapbook",
+      "symbol": "person.crop.square",
+      "bestFor": [
+        "LOW_LIGHT_SCENE",
+        "GROUP_SHOT",
+        "GENERAL"
+      ],
+      "styles": [
+        "y2kFlash",
+        "candid",
+        "filmDiary",
+        "street"
+      ],
+      "instruction": "Stand angled in front of a mirror, phone held near the face with one hand, the other hand on the hip or in a pocket. Pop one hip and keep the outfit readable.",
+      "coachingCue": "Hip popped, phone framing part of the face, outfit centered in the mirror.",
+      "cameraHint": "Shoot straight into the mirror at eye level; keep the phone vertical and let the frame edges stay visible.",
+      "avoid": "Covering the whole face or cutting off the outfit at the waist.",
+      "keypoints": {
+        "nose": {
+          "x": 0.48,
+          "y": 0.11
+        },
+        "neck": {
+          "x": 0.5,
+          "y": 0.19
+        },
+        "leftShoulder": {
+          "x": 0.41,
+          "y": 0.25
+        },
+        "rightShoulder": {
+          "x": 0.58,
+          "y": 0.25
+        },
+        "leftElbow": {
+          "x": 0.32,
+          "y": 0.3
+        },
+        "leftWrist": {
+          "x": 0.44,
+          "y": 0.18
+        },
+        "rightElbow": {
+          "x": 0.67,
+          "y": 0.36
+        },
+        "rightWrist": {
+          "x": 0.66,
+          "y": 0.54
+        },
+        "leftHip": {
+          "x": 0.42,
+          "y": 0.5
+        },
+        "rightHip": {
+          "x": 0.55,
+          "y": 0.5
+        },
+        "root": {
+          "x": 0.48,
+          "y": 0.5
+        },
+        "leftKnee": {
+          "x": 0.38,
+          "y": 0.72
+        },
+        "rightKnee": {
+          "x": 0.55,
+          "y": 0.72
+        },
+        "leftAnkle": {
+          "x": 0.34,
+          "y": 0.93
+        },
+        "rightAnkle": {
+          "x": 0.62,
+          "y": 0.92
+        }
+      },
+      "sourceIDs": [
+        "mavie_2026",
+        "stills_2026"
+      ],
+      "family": "mirror",
+      "angleClass": "eyeLevel",
+      "motion": null,
+      "outfits": [
+        "casual",
+        "street",
+        "formal",
+        "cosplay"
+      ],
+      "environments": [
+        "indoor",
+        "cafe",
+        "urban",
+        "night",
+        "plain"
+      ],
+      "keyframes": null
+    },
+    {
+      "id": "cosplayIdle",
+      "name": "Character Idle",
+      "vibe": "Poised, theatrical, stage-ready",
+      "symbol": "theatermasks.fill",
+      "bestFor": [
+        "PORTRAIT_HALF",
+        "PORTRAIT_FULL",
+        "GENERAL"
+      ],
+      "styles": [
+        "y2kFlash",
+        "moodyCinema",
+        "cinematicHalfBody",
+        "filmDiary",
+        "street"
+      ],
+      "instruction": "Set a wide, grounded stance, turn the torso 30 degrees, one hand on the chest or prop and the other arm extended slightly for silhouette. Chin up, eyes intense.",
+      "coachingCue": "Hand on the chest, other arm out, chin up - hold the character.",
+      "cameraHint": "Low angle at waist height, 1.2x-1.5x, keeping a clean silhouette around the hands and prop.",
+      "avoid": "Overlapping the hands with the face or letting the prop merge with the background.",
+      "keypoints": {
+        "nose": {
+          "x": 0.5,
+          "y": 0.1
+        },
+        "neck": {
+          "x": 0.5,
+          "y": 0.18
+        },
+        "leftShoulder": {
+          "x": 0.41,
+          "y": 0.24
+        },
+        "rightShoulder": {
+          "x": 0.59,
+          "y": 0.24
+        },
+        "leftElbow": {
+          "x": 0.35,
+          "y": 0.36
+        },
+        "leftWrist": {
+          "x": 0.47,
+          "y": 0.34
+        },
+        "rightElbow": {
+          "x": 0.66,
+          "y": 0.4
+        },
+        "rightWrist": {
+          "x": 0.74,
+          "y": 0.5
+        },
+        "leftHip": {
+          "x": 0.45,
+          "y": 0.51
+        },
+        "rightHip": {
+          "x": 0.57,
+          "y": 0.51
+        },
+        "root": {
+          "x": 0.51,
+          "y": 0.51
+        },
+        "leftKnee": {
+          "x": 0.43,
+          "y": 0.72
+        },
+        "rightKnee": {
+          "x": 0.59,
+          "y": 0.72
+        },
+        "leftAnkle": {
+          "x": 0.36,
+          "y": 0.92
+        },
+        "rightAnkle": {
+          "x": 0.62,
+          "y": 0.92
+        }
+      },
+      "sourceIDs": [
+        "mavie_2026",
+        "stills_2026",
+        "ava"
+      ],
+      "family": "cosplay",
+      "angleClass": "lowAngle",
+      "motion": null,
+      "outfits": [
+        "cosplay"
+      ],
+      "environments": [
+        "stage",
+        "urban",
+        "plain",
+        "night",
+        "nature"
+      ],
+      "keyframes": null
+    },
+    {
+      "id": "hairFlip",
+      "name": "Hair Flip",
+      "vibe": "Dynamic, glossy, main-character moment",
+      "symbol": "wind",
+      "bestFor": [
+        "PORTRAIT_HALF",
+        "PORTRAIT_CLOSEUP",
+        "BACKLIT_SUBJECT",
+        "GENERAL"
+      ],
+      "styles": [
+        "candid",
+        "filmDiary",
+        "softMinimal",
+        "goldenHour",
+        "y2kFlash"
+      ],
+      "instruction": "Have the subject sweep their hair from one side to the other while turning the head. Shoot a burst and pick the frame where the hair catches the light.",
+      "coachingCue": "Sweep the hair across, turn the head, and shoot on the next two beats.",
+      "cameraHint": "Eye level or slightly below; backlight or side light makes the hair movement glow.",
+      "avoid": "Freezing mid-sweep with the arm blocking the face; shoot several frames.",
+      "keypoints": {
+        "nose": {
+          "x": 0.52,
+          "y": 0.1
+        },
+        "neck": {
+          "x": 0.5,
+          "y": 0.18
+        },
+        "leftShoulder": {
+          "x": 0.42,
+          "y": 0.24
+        },
+        "rightShoulder": {
+          "x": 0.58,
+          "y": 0.24
+        },
+        "leftElbow": {
+          "x": 0.34,
+          "y": 0.34
+        },
+        "leftWrist": {
+          "x": 0.44,
+          "y": 0.16
+        },
+        "rightElbow": {
+          "x": 0.64,
+          "y": 0.38
+        },
+        "rightWrist": {
+          "x": 0.66,
+          "y": 0.52
+        },
+        "leftHip": {
+          "x": 0.45,
+          "y": 0.5
+        },
+        "rightHip": {
+          "x": 0.56,
+          "y": 0.5
+        },
+        "root": {
+          "x": 0.51,
+          "y": 0.5
+        },
+        "leftKnee": {
+          "x": 0.46,
+          "y": 0.72
+        },
+        "rightKnee": {
+          "x": 0.55,
+          "y": 0.72
+        },
+        "leftAnkle": {
+          "x": 0.44,
+          "y": 0.93
+        },
+        "rightAnkle": {
+          "x": 0.59,
+          "y": 0.93
+        }
+      },
+      "sourceIDs": [
+        "slr_pose",
+        "mavie_2026",
+        "stills_2026"
+      ],
+      "family": "motion",
+      "angleClass": "eyeLevel",
+      "motion": "hairFlip",
+      "outfits": [
+        "casual",
+        "formal",
+        "cosplay"
+      ],
+      "environments": [
+        "beach",
+        "nature",
+        "urban",
+        "plain",
+        "indoor",
+        "cafe"
+      ],
+      "keyframes": [
+        {
+          "nose": {
+            "x": 0.52,
+            "y": 0.1
+          },
+          "neck": {
+            "x": 0.5,
+            "y": 0.18
+          },
+          "leftShoulder": {
+            "x": 0.42,
+            "y": 0.24
+          },
+          "rightShoulder": {
+            "x": 0.58,
+            "y": 0.24
+          },
+          "leftElbow": {
+            "x": 0.34,
+            "y": 0.34
+          },
+          "leftWrist": {
+            "x": 0.44,
+            "y": 0.16
+          },
+          "rightElbow": {
+            "x": 0.64,
+            "y": 0.38
+          },
+          "rightWrist": {
+            "x": 0.66,
+            "y": 0.52
+          },
+          "leftHip": {
+            "x": 0.45,
+            "y": 0.5
+          },
+          "rightHip": {
+            "x": 0.56,
+            "y": 0.5
+          },
+          "root": {
+            "x": 0.51,
+            "y": 0.5
+          },
+          "leftKnee": {
+            "x": 0.46,
+            "y": 0.72
+          },
+          "rightKnee": {
+            "x": 0.55,
+            "y": 0.72
+          },
+          "leftAnkle": {
+            "x": 0.44,
+            "y": 0.93
+          },
+          "rightAnkle": {
+            "x": 0.59,
+            "y": 0.93
+          }
+        },
+        {
+          "nose": {
+            "x": 0.48,
+            "y": 0.11
+          },
+          "neck": {
+            "x": 0.5,
+            "y": 0.185
+          },
+          "leftShoulder": {
+            "x": 0.42,
+            "y": 0.245
+          },
+          "rightShoulder": {
+            "x": 0.58,
+            "y": 0.245
+          },
+          "leftElbow": {
+            "x": 0.31,
+            "y": 0.27
+          },
+          "leftWrist": {
+            "x": 0.23,
+            "y": 0.13
+          },
+          "rightElbow": {
+            "x": 0.64,
+            "y": 0.36
+          },
+          "rightWrist": {
+            "x": 0.69,
+            "y": 0.49
+          },
+          "leftHip": {
+            "x": 0.45,
+            "y": 0.5
+          },
+          "rightHip": {
+            "x": 0.56,
+            "y": 0.5
+          },
+          "root": {
+            "x": 0.51,
+            "y": 0.5
+          },
+          "leftKnee": {
+            "x": 0.455,
+            "y": 0.72
+          },
+          "rightKnee": {
+            "x": 0.555,
+            "y": 0.72
+          },
+          "leftAnkle": {
+            "x": 0.45,
+            "y": 0.93
+          },
+          "rightAnkle": {
+            "x": 0.59,
+            "y": 0.93
+          }
+        },
+        {
+          "nose": {
+            "x": 0.46,
+            "y": 0.105
+          },
+          "neck": {
+            "x": 0.5,
+            "y": 0.18
+          },
+          "leftShoulder": {
+            "x": 0.42,
+            "y": 0.24
+          },
+          "rightShoulder": {
+            "x": 0.58,
+            "y": 0.24
+          },
+          "leftElbow": {
+            "x": 0.32,
+            "y": 0.31
+          },
+          "leftWrist": {
+            "x": 0.18,
+            "y": 0.26
+          },
+          "rightElbow": {
+            "x": 0.65,
+            "y": 0.37
+          },
+          "rightWrist": {
+            "x": 0.68,
+            "y": 0.51
+          },
+          "leftHip": {
+            "x": 0.45,
+            "y": 0.5
+          },
+          "rightHip": {
+            "x": 0.56,
+            "y": 0.5
+          },
+          "root": {
+            "x": 0.51,
+            "y": 0.5
+          },
+          "leftKnee": {
+            "x": 0.46,
+            "y": 0.72
+          },
+          "rightKnee": {
+            "x": 0.55,
+            "y": 0.72
+          },
+          "leftAnkle": {
+            "x": 0.44,
+            "y": 0.93
+          },
+          "rightAnkle": {
+            "x": 0.59,
+            "y": 0.93
+          }
+        }
+      ]
+    },
+    {
+      "id": "spinTwirl",
+      "name": "Spin / Twirl",
+      "vibe": "Playful, flowing, Y2K dream",
+      "symbol": "arrow.triangle.2.circlepath",
+      "bestFor": [
+        "PORTRAIT_FULL",
+        "PORTRAIT_HALF",
+        "GROUP_SHOT",
+        "GENERAL"
+      ],
+      "styles": [
+        "candid",
+        "filmDiary",
+        "goldenHour",
+        "y2kFlash",
+        "moodyCinema"
+      ],
+      "instruction": "Ask for a slow full spin with the arms opening out and the skirt, dress or hair following. Shoot a burst; pick the frame where fabric and arms form a wide shape.",
+      "coachingCue": "Slow spin, arms opening out - shoot on the second turn.",
+      "cameraHint": "Waist height with a slight upward tilt; keep some sky or ground around the subject.",
+      "avoid": "Spinning too fast or framing so tight that the fabric leaves the frame.",
+      "keypoints": {
+        "nose": {
+          "x": 0.5,
+          "y": 0.1
+        },
+        "neck": {
+          "x": 0.5,
+          "y": 0.18
+        },
+        "leftShoulder": {
+          "x": 0.42,
+          "y": 0.24
+        },
+        "rightShoulder": {
+          "x": 0.58,
+          "y": 0.24
+        },
+        "leftElbow": {
+          "x": 0.25,
+          "y": 0.34
+        },
+        "leftWrist": {
+          "x": 0.12,
+          "y": 0.38
+        },
+        "rightElbow": {
+          "x": 0.75,
+          "y": 0.34
+        },
+        "rightWrist": {
+          "x": 0.88,
+          "y": 0.38
+        },
+        "leftHip": {
+          "x": 0.45,
+          "y": 0.5
+        },
+        "rightHip": {
+          "x": 0.55,
+          "y": 0.5
+        },
+        "root": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "leftKnee": {
+          "x": 0.44,
+          "y": 0.72
+        },
+        "rightKnee": {
+          "x": 0.57,
+          "y": 0.72
+        },
+        "leftAnkle": {
+          "x": 0.42,
+          "y": 0.92
+        },
+        "rightAnkle": {
+          "x": 0.62,
+          "y": 0.9
+        }
+      },
+      "sourceIDs": [
+        "mavie_2026",
+        "slr_pose",
+        "stills_2026"
+      ],
+      "family": "motion",
+      "angleClass": "lowAngle",
+      "motion": "spin",
+      "outfits": [
+        "casual",
+        "formal",
+        "cosplay"
+      ],
+      "environments": [
+        "nature",
+        "beach",
+        "urban",
+        "plain",
+        "stage",
+        "cafe"
+      ],
+      "keyframes": [
+        {
+          "nose": {
+            "x": 0.5,
+            "y": 0.1
+          },
+          "neck": {
+            "x": 0.5,
+            "y": 0.18
+          },
+          "leftShoulder": {
+            "x": 0.42,
+            "y": 0.24
+          },
+          "rightShoulder": {
+            "x": 0.58,
+            "y": 0.24
+          },
+          "leftElbow": {
+            "x": 0.34,
+            "y": 0.32
+          },
+          "leftWrist": {
+            "x": 0.25,
+            "y": 0.38
+          },
+          "rightElbow": {
+            "x": 0.66,
+            "y": 0.32
+          },
+          "rightWrist": {
+            "x": 0.75,
+            "y": 0.38
+          },
+          "leftHip": {
+            "x": 0.45,
+            "y": 0.5
+          },
+          "rightHip": {
+            "x": 0.55,
+            "y": 0.5
+          },
+          "root": {
+            "x": 0.5,
+            "y": 0.5
+          },
+          "leftKnee": {
+            "x": 0.47,
+            "y": 0.72
+          },
+          "rightKnee": {
+            "x": 0.53,
+            "y": 0.72
+          },
+          "leftAnkle": {
+            "x": 0.47,
+            "y": 0.93
+          },
+          "rightAnkle": {
+            "x": 0.53,
+            "y": 0.93
+          }
+        },
+        {
+          "nose": {
+            "x": 0.5,
+            "y": 0.095
+          },
+          "neck": {
+            "x": 0.5,
+            "y": 0.175
+          },
+          "leftShoulder": {
+            "x": 0.43,
+            "y": 0.235
+          },
+          "rightShoulder": {
+            "x": 0.57,
+            "y": 0.235
+          },
+          "leftElbow": {
+            "x": 0.25,
+            "y": 0.27
+          },
+          "leftWrist": {
+            "x": 0.11,
+            "y": 0.28
+          },
+          "rightElbow": {
+            "x": 0.75,
+            "y": 0.27
+          },
+          "rightWrist": {
+            "x": 0.89,
+            "y": 0.28
+          },
+          "leftHip": {
+            "x": 0.46,
+            "y": 0.5
+          },
+          "rightHip": {
+            "x": 0.55,
+            "y": 0.5
+          },
+          "root": {
+            "x": 0.505,
+            "y": 0.5
+          },
+          "leftKnee": {
+            "x": 0.44,
+            "y": 0.71
+          },
+          "rightKnee": {
+            "x": 0.57,
+            "y": 0.71
+          },
+          "leftAnkle": {
+            "x": 0.42,
+            "y": 0.92
+          },
+          "rightAnkle": {
+            "x": 0.61,
+            "y": 0.87
+          }
+        },
+        {
+          "nose": {
+            "x": 0.53,
+            "y": 0.1
+          },
+          "neck": {
+            "x": 0.51,
+            "y": 0.18
+          },
+          "leftShoulder": {
+            "x": 0.43,
+            "y": 0.24
+          },
+          "rightShoulder": {
+            "x": 0.59,
+            "y": 0.24
+          },
+          "leftElbow": {
+            "x": 0.34,
+            "y": 0.36
+          },
+          "leftWrist": {
+            "x": 0.43,
+            "y": 0.48
+          },
+          "rightElbow": {
+            "x": 0.67,
+            "y": 0.34
+          },
+          "rightWrist": {
+            "x": 0.57,
+            "y": 0.2
+          },
+          "leftHip": {
+            "x": 0.45,
+            "y": 0.5
+          },
+          "rightHip": {
+            "x": 0.56,
+            "y": 0.5
+          },
+          "root": {
+            "x": 0.51,
+            "y": 0.5
+          },
+          "leftKnee": {
+            "x": 0.46,
+            "y": 0.72
+          },
+          "rightKnee": {
+            "x": 0.56,
+            "y": 0.72
+          },
+          "leftAnkle": {
+            "x": 0.45,
+            "y": 0.93
+          },
+          "rightAnkle": {
+            "x": 0.6,
+            "y": 0.91
+          }
+        }
+      ]
+    },
+    {
+      "id": "jumpMidAir",
+      "name": "Mid-Air Jump",
+      "vibe": "High-energy, joyful, freeze-frame",
+      "symbol": "arrow.up.circle.fill",
+      "bestFor": [
+        "PORTRAIT_FULL",
+        "GROUP_SHOT",
+        "GENERAL"
+      ],
+      "styles": [
+        "y2kFlash",
+        "candid",
+        "street",
+        "filmDiary",
+        "goldenHour"
+      ],
+      "instruction": "Count them in: small crouch, then jump and throw both arms into a wide V while tucking the knees slightly. Shoot a burst and pick the peak frame.",
+      "coachingCue": "Crouch, jump, arms into a wide V - capture at the peak.",
+      "cameraHint": "Drop low to waist height and tilt up; leave headroom above the jump.",
+      "avoid": "Cutting off the hands or feet at the top of the jump; zoom out a little.",
+      "keypoints": {
+        "nose": {
+          "x": 0.5,
+          "y": 0.08
+        },
+        "neck": {
+          "x": 0.5,
+          "y": 0.16
+        },
+        "leftShoulder": {
+          "x": 0.4,
+          "y": 0.22
+        },
+        "rightShoulder": {
+          "x": 0.6,
+          "y": 0.22
+        },
+        "leftElbow": {
+          "x": 0.28,
+          "y": 0.16
+        },
+        "leftWrist": {
+          "x": 0.14,
+          "y": 0.08
+        },
+        "rightElbow": {
+          "x": 0.72,
+          "y": 0.16
+        },
+        "rightWrist": {
+          "x": 0.86,
+          "y": 0.08
+        },
+        "leftHip": {
+          "x": 0.45,
+          "y": 0.46
+        },
+        "rightHip": {
+          "x": 0.55,
+          "y": 0.46
+        },
+        "root": {
+          "x": 0.5,
+          "y": 0.46
+        },
+        "leftKnee": {
+          "x": 0.38,
+          "y": 0.62
+        },
+        "rightKnee": {
+          "x": 0.62,
+          "y": 0.64
+        },
+        "leftAnkle": {
+          "x": 0.32,
+          "y": 0.76
+        },
+        "rightAnkle": {
+          "x": 0.7,
+          "y": 0.8
+        }
+      },
+      "sourceIDs": [
+        "mavie_2026",
+        "slr_pose",
+        "stills_2026"
+      ],
+      "family": "motion",
+      "angleClass": "lowAngle",
+      "motion": "jump",
+      "outfits": [
+        "casual",
+        "street",
+        "cosplay",
+        "athletic"
+      ],
+      "environments": [
+        "beach",
+        "nature",
+        "urban",
+        "plain",
+        "stage"
+      ],
+      "keyframes": [
+        {
+          "nose": {
+            "x": 0.5,
+            "y": 0.2
+          },
+          "neck": {
+            "x": 0.5,
+            "y": 0.27
+          },
+          "leftShoulder": {
+            "x": 0.42,
+            "y": 0.33
+          },
+          "rightShoulder": {
+            "x": 0.58,
+            "y": 0.33
+          },
+          "leftElbow": {
+            "x": 0.36,
+            "y": 0.44
+          },
+          "leftWrist": {
+            "x": 0.4,
+            "y": 0.55
+          },
+          "rightElbow": {
+            "x": 0.64,
+            "y": 0.44
+          },
+          "rightWrist": {
+            "x": 0.6,
+            "y": 0.55
+          },
+          "leftHip": {
+            "x": 0.45,
+            "y": 0.57
+          },
+          "rightHip": {
+            "x": 0.55,
+            "y": 0.57
+          },
+          "root": {
+            "x": 0.5,
+            "y": 0.57
+          },
+          "leftKnee": {
+            "x": 0.38,
+            "y": 0.74
+          },
+          "rightKnee": {
+            "x": 0.62,
+            "y": 0.74
+          },
+          "leftAnkle": {
+            "x": 0.42,
+            "y": 0.86
+          },
+          "rightAnkle": {
+            "x": 0.58,
+            "y": 0.86
+          }
+        },
+        {
+          "nose": {
+            "x": 0.5,
+            "y": 0.08
+          },
+          "neck": {
+            "x": 0.5,
+            "y": 0.16
+          },
+          "leftShoulder": {
+            "x": 0.4,
+            "y": 0.22
+          },
+          "rightShoulder": {
+            "x": 0.6,
+            "y": 0.22
+          },
+          "leftElbow": {
+            "x": 0.28,
+            "y": 0.16
+          },
+          "leftWrist": {
+            "x": 0.14,
+            "y": 0.08
+          },
+          "rightElbow": {
+            "x": 0.72,
+            "y": 0.16
+          },
+          "rightWrist": {
+            "x": 0.86,
+            "y": 0.08
+          },
+          "leftHip": {
+            "x": 0.45,
+            "y": 0.46
+          },
+          "rightHip": {
+            "x": 0.55,
+            "y": 0.46
+          },
+          "root": {
+            "x": 0.5,
+            "y": 0.46
+          },
+          "leftKnee": {
+            "x": 0.38,
+            "y": 0.62
+          },
+          "rightKnee": {
+            "x": 0.62,
+            "y": 0.64
+          },
+          "leftAnkle": {
+            "x": 0.32,
+            "y": 0.76
+          },
+          "rightAnkle": {
+            "x": 0.7,
+            "y": 0.8
+          }
+        },
+        {
+          "nose": {
+            "x": 0.5,
+            "y": 0.14
+          },
+          "neck": {
+            "x": 0.5,
+            "y": 0.22
+          },
+          "leftShoulder": {
+            "x": 0.42,
+            "y": 0.28
+          },
+          "rightShoulder": {
+            "x": 0.58,
+            "y": 0.28
+          },
+          "leftElbow": {
+            "x": 0.33,
+            "y": 0.4
+          },
+          "leftWrist": {
+            "x": 0.3,
+            "y": 0.52
+          },
+          "rightElbow": {
+            "x": 0.67,
+            "y": 0.4
+          },
+          "rightWrist": {
+            "x": 0.7,
+            "y": 0.52
+          },
+          "leftHip": {
+            "x": 0.45,
+            "y": 0.54
+          },
+          "rightHip": {
+            "x": 0.55,
+            "y": 0.54
+          },
+          "root": {
+            "x": 0.5,
+            "y": 0.54
+          },
+          "leftKnee": {
+            "x": 0.4,
+            "y": 0.72
+          },
+          "rightKnee": {
+            "x": 0.6,
+            "y": 0.72
+          },
+          "leftAnkle": {
+            "x": 0.42,
+            "y": 0.9
+          },
+          "rightAnkle": {
+            "x": 0.58,
+            "y": 0.9
+          }
+        }
+      ]
+    },
+    {
+      "id": "runMotion",
+      "name": "Run Across Frame",
+      "vibe": "Kinetic, sporty, street editorial",
+      "symbol": "figure.run",
+      "bestFor": [
+        "PORTRAIT_FULL",
+        "GENERAL",
+        "GROUP_SHOT"
+      ],
+      "styles": [
+        "street",
+        "candid",
+        "filmDiary",
+        "y2kFlash",
+        "moodyCinema"
+      ],
+      "instruction": "Have the subject run or skip across the lens a few times. Keep the arms bent and pumping, capture a mid-stride frame, and leave room in the direction of travel.",
+      "coachingCue": "Run across the frame, arms pumping - shoot on the stride.",
+      "cameraHint": "Pan with the subject at a slow jog; use a fast shutter or good light.",
+      "avoid": "Centering the runner with no space ahead or asking for a full sprint on a small set.",
+      "keypoints": {
+        "nose": {
+          "x": 0.55,
+          "y": 0.1
+        },
+        "neck": {
+          "x": 0.53,
+          "y": 0.18
+        },
+        "leftShoulder": {
+          "x": 0.45,
+          "y": 0.24
+        },
+        "rightShoulder": {
+          "x": 0.61,
+          "y": 0.25
+        },
+        "leftElbow": {
+          "x": 0.36,
+          "y": 0.32
+        },
+        "leftWrist": {
+          "x": 0.4,
+          "y": 0.2
+        },
+        "rightElbow": {
+          "x": 0.7,
+          "y": 0.36
+        },
+        "rightWrist": {
+          "x": 0.76,
+          "y": 0.48
+        },
+        "leftHip": {
+          "x": 0.47,
+          "y": 0.5
+        },
+        "rightHip": {
+          "x": 0.58,
+          "y": 0.5
+        },
+        "root": {
+          "x": 0.52,
+          "y": 0.5
+        },
+        "leftKnee": {
+          "x": 0.36,
+          "y": 0.68
+        },
+        "rightKnee": {
+          "x": 0.63,
+          "y": 0.66
+        },
+        "leftAnkle": {
+          "x": 0.29,
+          "y": 0.84
+        },
+        "rightAnkle": {
+          "x": 0.74,
+          "y": 0.8
+        }
+      },
+      "sourceIDs": [
+        "stills_2026",
+        "mavie_2026",
+        "slr_pose"
+      ],
+      "family": "motion",
+      "angleClass": "eyeLevel",
+      "motion": "run",
+      "outfits": [
+        "street",
+        "casual",
+        "athletic",
+        "cosplay"
+      ],
+      "environments": [
+        "urban",
+        "nature",
+        "beach",
+        "plain"
+      ],
+      "keyframes": [
+        {
+          "nose": {
+            "x": 0.55,
+            "y": 0.1
+          },
+          "neck": {
+            "x": 0.53,
+            "y": 0.18
+          },
+          "leftShoulder": {
+            "x": 0.45,
+            "y": 0.24
+          },
+          "rightShoulder": {
+            "x": 0.61,
+            "y": 0.25
+          },
+          "leftElbow": {
+            "x": 0.36,
+            "y": 0.32
+          },
+          "leftWrist": {
+            "x": 0.4,
+            "y": 0.2
+          },
+          "rightElbow": {
+            "x": 0.7,
+            "y": 0.36
+          },
+          "rightWrist": {
+            "x": 0.76,
+            "y": 0.48
+          },
+          "leftHip": {
+            "x": 0.47,
+            "y": 0.5
+          },
+          "rightHip": {
+            "x": 0.58,
+            "y": 0.5
+          },
+          "root": {
+            "x": 0.52,
+            "y": 0.5
+          },
+          "leftKnee": {
+            "x": 0.36,
+            "y": 0.68
+          },
+          "rightKnee": {
+            "x": 0.63,
+            "y": 0.66
+          },
+          "leftAnkle": {
+            "x": 0.29,
+            "y": 0.84
+          },
+          "rightAnkle": {
+            "x": 0.74,
+            "y": 0.8
+          }
+        },
+        {
+          "nose": {
+            "x": 0.53,
+            "y": 0.095
+          },
+          "neck": {
+            "x": 0.51,
+            "y": 0.175
+          },
+          "leftShoulder": {
+            "x": 0.43,
+            "y": 0.235
+          },
+          "rightShoulder": {
+            "x": 0.59,
+            "y": 0.245
+          },
+          "leftElbow": {
+            "x": 0.38,
+            "y": 0.38
+          },
+          "leftWrist": {
+            "x": 0.32,
+            "y": 0.5
+          },
+          "rightElbow": {
+            "x": 0.68,
+            "y": 0.28
+          },
+          "rightWrist": {
+            "x": 0.63,
+            "y": 0.18
+          },
+          "leftHip": {
+            "x": 0.45,
+            "y": 0.495
+          },
+          "rightHip": {
+            "x": 0.56,
+            "y": 0.495
+          },
+          "root": {
+            "x": 0.505,
+            "y": 0.495
+          },
+          "leftKnee": {
+            "x": 0.58,
+            "y": 0.7
+          },
+          "rightKnee": {
+            "x": 0.44,
+            "y": 0.66
+          },
+          "leftAnkle": {
+            "x": 0.68,
+            "y": 0.86
+          },
+          "rightAnkle": {
+            "x": 0.34,
+            "y": 0.78
+          }
+        }
+      ]
+    },
+    {
+      "id": "danceFlow",
+      "name": "Dance Flow",
+      "vibe": "Playful, rhythmic, TikTok-ready",
+      "symbol": "music.note",
+      "bestFor": [
+        "PORTRAIT_FULL",
+        "PORTRAIT_HALF",
+        "GROUP_SHOT",
+        "GENERAL"
+      ],
+      "styles": [
+        "candid",
+        "y2kFlash",
+        "filmDiary",
+        "street",
+        "moodyCinema"
+      ],
+      "instruction": "Give a simple 3-beat move: hip to one side with one arm up, swap sides, then open both arms up. Shoot a burst or count the beats out loud.",
+      "coachingCue": "Hip left, arm up - swap - then both arms up. Hit each beat.",
+      "cameraHint": "Eye level or slightly low, wide enough to show the hips and both hands.",
+      "avoid": "Over-choreographing; keep the motion loose and let them laugh between takes.",
+      "keypoints": {
+        "nose": {
+          "x": 0.52,
+          "y": 0.1
+        },
+        "neck": {
+          "x": 0.5,
+          "y": 0.18
+        },
+        "leftShoulder": {
+          "x": 0.41,
+          "y": 0.24
+        },
+        "rightShoulder": {
+          "x": 0.59,
+          "y": 0.24
+        },
+        "leftElbow": {
+          "x": 0.34,
+          "y": 0.22
+        },
+        "leftWrist": {
+          "x": 0.28,
+          "y": 0.06
+        },
+        "rightElbow": {
+          "x": 0.68,
+          "y": 0.34
+        },
+        "rightWrist": {
+          "x": 0.8,
+          "y": 0.42
+        },
+        "leftHip": {
+          "x": 0.43,
+          "y": 0.5
+        },
+        "rightHip": {
+          "x": 0.56,
+          "y": 0.5
+        },
+        "root": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "leftKnee": {
+          "x": 0.4,
+          "y": 0.7
+        },
+        "rightKnee": {
+          "x": 0.58,
+          "y": 0.7
+        },
+        "leftAnkle": {
+          "x": 0.36,
+          "y": 0.92
+        },
+        "rightAnkle": {
+          "x": 0.62,
+          "y": 0.92
+        }
+      },
+      "sourceIDs": [
+        "mavie_2026",
+        "stills_2026",
+        "slr_pose"
+      ],
+      "family": "motion",
+      "angleClass": "lowAngle",
+      "motion": "dance",
+      "outfits": [
+        "cosplay",
+        "casual",
+        "street"
+      ],
+      "environments": [
+        "stage",
+        "urban",
+        "night",
+        "cafe",
+        "plain"
+      ],
+      "keyframes": [
+        {
+          "nose": {
+            "x": 0.52,
+            "y": 0.1
+          },
+          "neck": {
+            "x": 0.5,
+            "y": 0.18
+          },
+          "leftShoulder": {
+            "x": 0.41,
+            "y": 0.24
+          },
+          "rightShoulder": {
+            "x": 0.59,
+            "y": 0.24
+          },
+          "leftElbow": {
+            "x": 0.34,
+            "y": 0.22
+          },
+          "leftWrist": {
+            "x": 0.28,
+            "y": 0.06
+          },
+          "rightElbow": {
+            "x": 0.68,
+            "y": 0.34
+          },
+          "rightWrist": {
+            "x": 0.8,
+            "y": 0.42
+          },
+          "leftHip": {
+            "x": 0.43,
+            "y": 0.5
+          },
+          "rightHip": {
+            "x": 0.56,
+            "y": 0.5
+          },
+          "root": {
+            "x": 0.5,
+            "y": 0.5
+          },
+          "leftKnee": {
+            "x": 0.4,
+            "y": 0.7
+          },
+          "rightKnee": {
+            "x": 0.58,
+            "y": 0.7
+          },
+          "leftAnkle": {
+            "x": 0.36,
+            "y": 0.92
+          },
+          "rightAnkle": {
+            "x": 0.62,
+            "y": 0.92
+          }
+        },
+        {
+          "nose": {
+            "x": 0.48,
+            "y": 0.1
+          },
+          "neck": {
+            "x": 0.5,
+            "y": 0.18
+          },
+          "leftShoulder": {
+            "x": 0.41,
+            "y": 0.24
+          },
+          "rightShoulder": {
+            "x": 0.59,
+            "y": 0.24
+          },
+          "leftElbow": {
+            "x": 0.32,
+            "y": 0.34
+          },
+          "leftWrist": {
+            "x": 0.2,
+            "y": 0.42
+          },
+          "rightElbow": {
+            "x": 0.66,
+            "y": 0.22
+          },
+          "rightWrist": {
+            "x": 0.72,
+            "y": 0.06
+          },
+          "leftHip": {
+            "x": 0.44,
+            "y": 0.5
+          },
+          "rightHip": {
+            "x": 0.57,
+            "y": 0.5
+          },
+          "root": {
+            "x": 0.5,
+            "y": 0.5
+          },
+          "leftKnee": {
+            "x": 0.44,
+            "y": 0.71
+          },
+          "rightKnee": {
+            "x": 0.6,
+            "y": 0.7
+          },
+          "leftAnkle": {
+            "x": 0.4,
+            "y": 0.92
+          },
+          "rightAnkle": {
+            "x": 0.64,
+            "y": 0.92
+          }
+        },
+        {
+          "nose": {
+            "x": 0.5,
+            "y": 0.09
+          },
+          "neck": {
+            "x": 0.5,
+            "y": 0.17
+          },
+          "leftShoulder": {
+            "x": 0.42,
+            "y": 0.23
+          },
+          "rightShoulder": {
+            "x": 0.58,
+            "y": 0.23
+          },
+          "leftElbow": {
+            "x": 0.32,
+            "y": 0.22
+          },
+          "leftWrist": {
+            "x": 0.24,
+            "y": 0.06
+          },
+          "rightElbow": {
+            "x": 0.68,
+            "y": 0.22
+          },
+          "rightWrist": {
+            "x": 0.76,
+            "y": 0.06
+          },
+          "leftHip": {
+            "x": 0.45,
+            "y": 0.5
+          },
+          "rightHip": {
+            "x": 0.55,
+            "y": 0.5
+          },
+          "root": {
+            "x": 0.5,
+            "y": 0.5
+          },
+          "leftKnee": {
+            "x": 0.42,
+            "y": 0.71
+          },
+          "rightKnee": {
+            "x": 0.58,
+            "y": 0.71
+          },
+          "leftAnkle": {
+            "x": 0.36,
+            "y": 0.92
+          },
+          "rightAnkle": {
+            "x": 0.64,
+            "y": 0.92
+          }
+        }
+      ]
+    },
+    {
+      "id": "capeSweep",
+      "name": "Cape / Fabric Sweep",
+      "vibe": "Epic, cinematic, costume-drama",
+      "symbol": "wind.snow",
+      "bestFor": [
+        "PORTRAIT_FULL",
+        "PORTRAIT_HALF",
+        "BACKLIT_SUBJECT",
+        "GENERAL"
+      ],
+      "styles": [
+        "moodyCinema",
+        "cinematicHalfBody",
+        "goldenHour",
+        "y2kFlash",
+        "filmDiary"
+      ],
+      "instruction": "Start closed with the fabric gathered near the chest, then open both arms wide and sweep the cape, coat or skirt to one side. Shoot a burst with backlight or wind.",
+      "coachingCue": "Gather the fabric, open both arms wide, and sweep it to one side.",
+      "cameraHint": "Low angle with a little backlight; wider framing so the cape/skirt has room to move.",
+      "avoid": "Cropping the fabric at the elbows or shooting against a busy background that hides the sweep.",
+      "keypoints": {
+        "nose": {
+          "x": 0.5,
+          "y": 0.08
+        },
+        "neck": {
+          "x": 0.5,
+          "y": 0.16
+        },
+        "leftShoulder": {
+          "x": 0.38,
+          "y": 0.22
+        },
+        "rightShoulder": {
+          "x": 0.62,
+          "y": 0.22
+        },
+        "leftElbow": {
+          "x": 0.24,
+          "y": 0.24
+        },
+        "leftWrist": {
+          "x": 0.08,
+          "y": 0.28
+        },
+        "rightElbow": {
+          "x": 0.76,
+          "y": 0.24
+        },
+        "rightWrist": {
+          "x": 0.92,
+          "y": 0.28
+        },
+        "leftHip": {
+          "x": 0.45,
+          "y": 0.49
+        },
+        "rightHip": {
+          "x": 0.55,
+          "y": 0.49
+        },
+        "root": {
+          "x": 0.5,
+          "y": 0.49
+        },
+        "leftKnee": {
+          "x": 0.44,
+          "y": 0.72
+        },
+        "rightKnee": {
+          "x": 0.56,
+          "y": 0.72
+        },
+        "leftAnkle": {
+          "x": 0.42,
+          "y": 0.93
+        },
+        "rightAnkle": {
+          "x": 0.58,
+          "y": 0.93
+        }
+      },
+      "sourceIDs": [
+        "stills_2026",
+        "mavie_2026",
+        "adobe_golden"
+      ],
+      "family": "motion",
+      "angleClass": "lowAngle",
+      "motion": "sweep",
+      "outfits": [
+        "formal",
+        "cosplay"
+      ],
+      "environments": [
+        "nature",
+        "beach",
+        "stage",
+        "plain",
+        "urban"
+      ],
+      "keyframes": [
+        {
+          "nose": {
+            "x": 0.48,
+            "y": 0.11
+          },
+          "neck": {
+            "x": 0.5,
+            "y": 0.19
+          },
+          "leftShoulder": {
+            "x": 0.41,
+            "y": 0.25
+          },
+          "rightShoulder": {
+            "x": 0.57,
+            "y": 0.25
+          },
+          "leftElbow": {
+            "x": 0.34,
+            "y": 0.38
+          },
+          "leftWrist": {
+            "x": 0.46,
+            "y": 0.45
+          },
+          "rightElbow": {
+            "x": 0.64,
+            "y": 0.38
+          },
+          "rightWrist": {
+            "x": 0.54,
+            "y": 0.34
+          },
+          "leftHip": {
+            "x": 0.44,
+            "y": 0.52
+          },
+          "rightHip": {
+            "x": 0.56,
+            "y": 0.52
+          },
+          "root": {
+            "x": 0.5,
+            "y": 0.52
+          },
+          "leftKnee": {
+            "x": 0.42,
+            "y": 0.73
+          },
+          "rightKnee": {
+            "x": 0.58,
+            "y": 0.73
+          },
+          "leftAnkle": {
+            "x": 0.4,
+            "y": 0.93
+          },
+          "rightAnkle": {
+            "x": 0.6,
+            "y": 0.93
+          }
+        },
+        {
+          "nose": {
+            "x": 0.5,
+            "y": 0.08
+          },
+          "neck": {
+            "x": 0.5,
+            "y": 0.16
+          },
+          "leftShoulder": {
+            "x": 0.38,
+            "y": 0.22
+          },
+          "rightShoulder": {
+            "x": 0.62,
+            "y": 0.22
+          },
+          "leftElbow": {
+            "x": 0.24,
+            "y": 0.24
+          },
+          "leftWrist": {
+            "x": 0.08,
+            "y": 0.28
+          },
+          "rightElbow": {
+            "x": 0.76,
+            "y": 0.24
+          },
+          "rightWrist": {
+            "x": 0.92,
+            "y": 0.28
+          },
+          "leftHip": {
+            "x": 0.45,
+            "y": 0.49
+          },
+          "rightHip": {
+            "x": 0.55,
+            "y": 0.49
+          },
+          "root": {
+            "x": 0.5,
+            "y": 0.49
+          },
+          "leftKnee": {
+            "x": 0.44,
+            "y": 0.72
+          },
+          "rightKnee": {
+            "x": 0.56,
+            "y": 0.72
+          },
+          "leftAnkle": {
+            "x": 0.42,
+            "y": 0.93
+          },
+          "rightAnkle": {
+            "x": 0.58,
+            "y": 0.93
+          }
+        },
+        {
+          "nose": {
+            "x": 0.52,
+            "y": 0.085
+          },
+          "neck": {
+            "x": 0.51,
+            "y": 0.165
+          },
+          "leftShoulder": {
+            "x": 0.42,
+            "y": 0.225
+          },
+          "rightShoulder": {
+            "x": 0.62,
+            "y": 0.225
+          },
+          "leftElbow": {
+            "x": 0.3,
+            "y": 0.3
+          },
+          "leftWrist": {
+            "x": 0.16,
+            "y": 0.38
+          },
+          "rightElbow": {
+            "x": 0.66,
+            "y": 0.26
+          },
+          "rightWrist": {
+            "x": 0.82,
+            "y": 0.16
+          },
+          "leftHip": {
+            "x": 0.44,
+            "y": 0.495
+          },
+          "rightHip": {
+            "x": 0.56,
+            "y": 0.495
+          },
+          "root": {
+            "x": 0.5,
+            "y": 0.495
+          },
+          "leftKnee": {
+            "x": 0.44,
+            "y": 0.72
+          },
+          "rightKnee": {
+            "x": 0.58,
+            "y": 0.72
+          },
+          "leftAnkle": {
+            "x": 0.44,
+            "y": 0.93
+          },
+          "rightAnkle": {
+            "x": 0.6,
+            "y": 0.93
+          }
+        }
+      ]
+    },
+    {
+      "id": "heroLanding",
+      "name": "Hero Landing",
+      "vibe": "Comic-book, low crouch, fist down",
+      "symbol": "shield.lefthalf.filled",
+      "bestFor": [
+        "PORTRAIT_FULL",
+        "GENERAL"
+      ],
+      "styles": [
+        "y2kFlash",
+        "moodyCinema",
+        "street",
+        "cinematicHalfBody"
+      ],
+      "instruction": "Start tall with one fist raised, then drop into a low superhero landing: one knee bent, one hand on the ground, the other arm swept back. Shoot the landing frame.",
+      "coachingCue": "Drop low, one hand to the ground, other arm swept back - hold it.",
+      "cameraHint": "Ground-level phone, tilted up; keep the whole crouched shape and the fist inside the frame.",
+      "avoid": "Letting the head drop below the shoulders or hiding the grounded hand behind a knee.",
+      "keypoints": {
+        "nose": {
+          "x": 0.48,
+          "y": 0.24
+        },
+        "neck": {
+          "x": 0.5,
+          "y": 0.32
+        },
+        "leftShoulder": {
+          "x": 0.4,
+          "y": 0.37
+        },
+        "rightShoulder": {
+          "x": 0.58,
+          "y": 0.37
+        },
+        "leftElbow": {
+          "x": 0.32,
+          "y": 0.48
+        },
+        "leftWrist": {
+          "x": 0.34,
+          "y": 0.63
+        },
+        "rightElbow": {
+          "x": 0.68,
+          "y": 0.42
+        },
+        "rightWrist": {
+          "x": 0.78,
+          "y": 0.5
+        },
+        "leftHip": {
+          "x": 0.43,
+          "y": 0.6
+        },
+        "rightHip": {
+          "x": 0.54,
+          "y": 0.6
+        },
+        "root": {
+          "x": 0.48,
+          "y": 0.6
+        },
+        "leftKnee": {
+          "x": 0.33,
+          "y": 0.74
+        },
+        "rightKnee": {
+          "x": 0.62,
+          "y": 0.72
+        },
+        "leftAnkle": {
+          "x": 0.26,
+          "y": 0.93
+        },
+        "rightAnkle": {
+          "x": 0.66,
+          "y": 0.91
+        }
+      },
+      "sourceIDs": [
+        "stills_2026",
+        "mavie_2026"
+      ],
+      "family": "motion",
+      "angleClass": "lowAngle",
+      "motion": "land",
+      "outfits": [
+        "cosplay",
+        "street"
+      ],
+      "environments": [
+        "urban",
+        "stage",
+        "plain",
+        "nature",
+        "night"
+      ],
+      "keyframes": [
+        {
+          "nose": {
+            "x": 0.5,
+            "y": 0.1
+          },
+          "neck": {
+            "x": 0.5,
+            "y": 0.18
+          },
+          "leftShoulder": {
+            "x": 0.4,
+            "y": 0.24
+          },
+          "rightShoulder": {
+            "x": 0.6,
+            "y": 0.24
+          },
+          "leftElbow": {
+            "x": 0.28,
+            "y": 0.22
+          },
+          "leftWrist": {
+            "x": 0.18,
+            "y": 0.34
+          },
+          "rightElbow": {
+            "x": 0.72,
+            "y": 0.2
+          },
+          "rightWrist": {
+            "x": 0.8,
+            "y": 0.06
+          },
+          "leftHip": {
+            "x": 0.45,
+            "y": 0.5
+          },
+          "rightHip": {
+            "x": 0.55,
+            "y": 0.5
+          },
+          "root": {
+            "x": 0.5,
+            "y": 0.5
+          },
+          "leftKnee": {
+            "x": 0.42,
+            "y": 0.68
+          },
+          "rightKnee": {
+            "x": 0.58,
+            "y": 0.68
+          },
+          "leftAnkle": {
+            "x": 0.36,
+            "y": 0.86
+          },
+          "rightAnkle": {
+            "x": 0.64,
+            "y": 0.86
+          }
+        },
+        {
+          "nose": {
+            "x": 0.48,
+            "y": 0.24
+          },
+          "neck": {
+            "x": 0.5,
+            "y": 0.32
+          },
+          "leftShoulder": {
+            "x": 0.4,
+            "y": 0.37
+          },
+          "rightShoulder": {
+            "x": 0.58,
+            "y": 0.37
+          },
+          "leftElbow": {
+            "x": 0.32,
+            "y": 0.48
+          },
+          "leftWrist": {
+            "x": 0.34,
+            "y": 0.63
+          },
+          "rightElbow": {
+            "x": 0.68,
+            "y": 0.42
+          },
+          "rightWrist": {
+            "x": 0.78,
+            "y": 0.5
+          },
+          "leftHip": {
+            "x": 0.43,
+            "y": 0.6
+          },
+          "rightHip": {
+            "x": 0.54,
+            "y": 0.6
+          },
+          "root": {
+            "x": 0.48,
+            "y": 0.6
+          },
+          "leftKnee": {
+            "x": 0.33,
+            "y": 0.74
+          },
+          "rightKnee": {
+            "x": 0.62,
+            "y": 0.72
+          },
+          "leftAnkle": {
+            "x": 0.26,
+            "y": 0.93
+          },
+          "rightAnkle": {
+            "x": 0.66,
+            "y": 0.91
+          }
+        }
+      ]
+    },
+    {
+      "id": "dramaticCast",
+      "name": "Dramatic Cast",
+      "vibe": "Anime, spell-cast, full extension",
+      "symbol": "sparkles",
+      "bestFor": [
+        "PORTRAIT_HALF",
+        "PORTRAIT_FULL",
+        "GENERAL"
+      ],
+      "styles": [
+        "y2kFlash",
+        "moodyCinema",
+        "cinematicHalfBody",
+        "filmDiary"
+      ],
+      "instruction": "Gather both hands near the chest, then lunge and sweep both arms toward one upper corner as if casting a spell or unleashing energy. Shoot the full extension.",
+      "coachingCue": "Gather the hands, lunge, and sweep both arms to the upper corner.",
+      "cameraHint": "Low, wide angle from the side of the lunge; leave room in the direction of the arms.",
+      "avoid": "Bending both elbows at full extension or cutting off the leading hand.",
+      "keypoints": {
+        "nose": {
+          "x": 0.54,
+          "y": 0.1
+        },
+        "neck": {
+          "x": 0.52,
+          "y": 0.18
+        },
+        "leftShoulder": {
+          "x": 0.44,
+          "y": 0.25
+        },
+        "rightShoulder": {
+          "x": 0.6,
+          "y": 0.25
+        },
+        "leftElbow": {
+          "x": 0.36,
+          "y": 0.3
+        },
+        "leftWrist": {
+          "x": 0.24,
+          "y": 0.2
+        },
+        "rightElbow": {
+          "x": 0.7,
+          "y": 0.26
+        },
+        "rightWrist": {
+          "x": 0.84,
+          "y": 0.14
+        },
+        "leftHip": {
+          "x": 0.42,
+          "y": 0.51
+        },
+        "rightHip": {
+          "x": 0.57,
+          "y": 0.51
+        },
+        "root": {
+          "x": 0.5,
+          "y": 0.51
+        },
+        "leftKnee": {
+          "x": 0.34,
+          "y": 0.7
+        },
+        "rightKnee": {
+          "x": 0.6,
+          "y": 0.72
+        },
+        "leftAnkle": {
+          "x": 0.26,
+          "y": 0.92
+        },
+        "rightAnkle": {
+          "x": 0.64,
+          "y": 0.93
+        }
+      },
+      "sourceIDs": [
+        "mavie_2026",
+        "stills_2026",
+        "ava"
+      ],
+      "family": "motion",
+      "angleClass": "lowAngle",
+      "motion": "cast",
+      "outfits": [
+        "cosplay"
+      ],
+      "environments": [
+        "stage",
+        "urban",
+        "nature",
+        "plain",
+        "night"
+      ],
+      "keyframes": [
+        {
+          "nose": {
+            "x": 0.5,
+            "y": 0.11
+          },
+          "neck": {
+            "x": 0.5,
+            "y": 0.19
+          },
+          "leftShoulder": {
+            "x": 0.42,
+            "y": 0.25
+          },
+          "rightShoulder": {
+            "x": 0.58,
+            "y": 0.25
+          },
+          "leftElbow": {
+            "x": 0.36,
+            "y": 0.38
+          },
+          "leftWrist": {
+            "x": 0.46,
+            "y": 0.34
+          },
+          "rightElbow": {
+            "x": 0.64,
+            "y": 0.38
+          },
+          "rightWrist": {
+            "x": 0.54,
+            "y": 0.34
+          },
+          "leftHip": {
+            "x": 0.45,
+            "y": 0.52
+          },
+          "rightHip": {
+            "x": 0.55,
+            "y": 0.52
+          },
+          "root": {
+            "x": 0.5,
+            "y": 0.52
+          },
+          "leftKnee": {
+            "x": 0.44,
+            "y": 0.73
+          },
+          "rightKnee": {
+            "x": 0.56,
+            "y": 0.73
+          },
+          "leftAnkle": {
+            "x": 0.43,
+            "y": 0.93
+          },
+          "rightAnkle": {
+            "x": 0.57,
+            "y": 0.93
+          }
+        },
+        {
+          "nose": {
+            "x": 0.54,
+            "y": 0.1
+          },
+          "neck": {
+            "x": 0.52,
+            "y": 0.18
+          },
+          "leftShoulder": {
+            "x": 0.44,
+            "y": 0.25
+          },
+          "rightShoulder": {
+            "x": 0.6,
+            "y": 0.25
+          },
+          "leftElbow": {
+            "x": 0.36,
+            "y": 0.3
+          },
+          "leftWrist": {
+            "x": 0.24,
+            "y": 0.2
+          },
+          "rightElbow": {
+            "x": 0.7,
+            "y": 0.26
+          },
+          "rightWrist": {
+            "x": 0.84,
+            "y": 0.14
+          },
+          "leftHip": {
+            "x": 0.42,
+            "y": 0.51
+          },
+          "rightHip": {
+            "x": 0.57,
+            "y": 0.51
+          },
+          "root": {
+            "x": 0.5,
+            "y": 0.51
+          },
+          "leftKnee": {
+            "x": 0.34,
+            "y": 0.7
+          },
+          "rightKnee": {
+            "x": 0.6,
+            "y": 0.72
+          },
+          "leftAnkle": {
+            "x": 0.26,
+            "y": 0.92
+          },
+          "rightAnkle": {
+            "x": 0.64,
+            "y": 0.93
+          }
+        }
       ]
     }
   ],
@@ -2281,5 +5567,24 @@
         "unsplash_lite"
       ]
     }
-  ]
+  ],
+  "trainedModel": {
+    "id": "PoseContextRanker",
+    "version": "1.0.0",
+    "task": "Predicts how well a pose shape fits a scene (environment, people count, framing, open side, orientation); sigmoid compatibility score.",
+    "architecture": "MLP 63 -> 96 -> 48 -> 1 (ReLU, ReLU, sigmoid)",
+    "input": "24-d context vector + 13 torso-normalized COCO joints (39-d)",
+    "output": "Compatibility score in 0...1",
+    "dataset": "COCO 2017 person_keypoints + captions annotations (images not downloaded)",
+    "license": "Annotations CC BY 4.0; model weights MIT",
+    "modelFile": "PoseContextRanker.mlmodel",
+    "trainedAt": "2026-12-23T16:55:15.837068+00:00",
+    "inputDim": 63,
+    "contextDim": 24,
+    "poseDim": 39,
+    "trainSamples": 90000,
+    "valSamples": 2117,
+    "valAUC": 0.7897,
+    "valAccuracy": 0.7156
+  }
 }

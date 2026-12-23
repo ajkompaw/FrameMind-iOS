@@ -24,7 +24,9 @@ struct CameraScreen: View {
                     options: viewModel.overlayOptions,
                     motion: viewModel.motion.snapshot,
                     tapFocusPoint: viewModel.tapFocusPoint,
-                    selectedPose: viewModel.selectedPosePlan
+                    selectedPose: viewModel.selectedPosePlan,
+                    gaze: viewModel.gazeInsight,
+                    sun: viewModel.sunInsight
                 )
                 .ignoresSafeArea()
                 .allowsHitTesting(false)

@@ -1,0 +1,63 @@
+{
+  "name": "PoseContextRanker",
+  "version": "1.0.0",
+  "task": "Context-conditioned pose compatibility score (sigmoid)",
+  "input": {
+    "name": "features",
+    "shape": [
+      1,
+      63
+    ],
+    "dtype": "float32"
+  },
+  "output": {
+    "name": "score",
+    "shape": [
+      1,
+      1
+    ],
+    "dtype": "float32"
+  },
+  "context_dim": 24,
+  "pose_dim": 39,
+  "environment_kinds": [
+    "nature",
+    "urban",
+    "beach",
+    "cafe",
+    "indoor",
+    "night",
+    "stage",
+    "plain",
+    "unknown"
+  ],
+  "joint_order": [
+    "nose",
+    "leftShoulder",
+    "rightShoulder",
+    "leftElbow",
+    "rightElbow",
+    "leftWrist",
+    "rightWrist",
+    "leftHip",
+    "rightHip",
+    "leftKnee",
+    "rightKnee",
+    "leftAnkle",
+    "rightAnkle"
+  ],
+  "architecture": [
+    63,
+    96,
+    48,
+    1
+  ],
+  "activations": [
+    "relu",
+    "relu",
+    "sigmoid"
+  ],
+  "feature_spec": "Training/features.py (mirrored by FrameMind/Analysis/PoseFeatureBuilder.swift)",
+  "knowledge_version": "1.0.0",
+  "trained_at": "2026-12-23T16:55:15.837068+00:00"
+}

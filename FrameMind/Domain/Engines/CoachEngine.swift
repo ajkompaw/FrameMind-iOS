@@ -79,7 +79,8 @@ struct CoachEngine: Sendable {
 
     // MARK: - Candidate selection
 
-    /// Priority order: lighting (incl. slow-shutter safety) → phone angle → framing → pose.
+    /// Priority order: lighting/safety → sun/shade placement → phone angle → framing
+    /// → eyes/gaze → pose (active plan or tracked landmarks).
     static func candidateTip(for input: CoachInput) -> CoachTip? {
         let snapshot = input.snapshot
         let hasPeople = snapshot.hasPeople
@@ -102,6 +103,11 @@ struct CoachEngine: Sendable {
                 text: "Slow shutter \(ShutterSafety.formatted(input.shutterDuration)) — brace your phone or add light.",
                 symbol: "exclamationmark.triangle.fill"
             )
+        }
+
+        // 1b. Sun / shade placement: more specific than generic low-light/harsh tips.
+        if hasPeople, let sun = input.sun, let sunTip = sunPlacementTip(sun, snapshot: snapshot) {
+            return sunTip
         }
 
         if snapshot.lighting.isLowLight {
@@ -179,12 +185,81 @@ struct CoachEngine: Sendable {
             return framing
         }
 
+        // 3b. Eyes: blinking or looking away from the best target.
+        if let gaze = input.gaze {
+            if gaze.isBlinking {
+                return CoachTip(
+                    id: "gaze.blink",
+                    category: .gaze,
+                    text: "Eyes closed — open and hold your look on \(gaze.target.title.lowercased()).",
+                    symbol: "eye.fill"
+                )
+            }
+            if gaze.eyes != nil, !gaze.isOnTarget {
+                return CoachTip(
+                    id: "gaze.\(gaze.target.kind.rawValue)",
+                    category: .gaze,
+                    text: gaze.target.instruction,
+                    symbol: gaze.target.kind.symbol
+                )
+            }
+        }
+
         // 4. Pose: a selected pose plan supplies the cue; otherwise use tracked landmarks.
         if let pose = poseTip(for: snapshot, posePlan: input.posePlan) {
             return pose
         }
 
         return nil
+    }
+
+    // MARK: - Sun / shade placement rules
+
+    private static func sunPlacementTip(_ sun: SunInsight, snapshot: SceneSnapshot) -> CoachTip? {
+        guard !snapshot.lighting.isBacklit else { return nil }
+        switch sun.placement {
+        case .overhead:
+            return CoachTip(
+                id: "sun.overhead",
+                category: .lighting,
+                text: "High sun — move into open shade or under an arch, then lift the face to the sky.",
+                symbol: "sun.max.fill"
+            )
+        case .sideLeft:
+            return CoachTip(
+                id: "sun.side.left",
+                category: .lighting,
+                text: "Side sun on camera left — turn the subject 45° into it for a sculpted key and catchlight.",
+                symbol: "sun.max.fill"
+            )
+        case .sideRight:
+            return CoachTip(
+                id: "sun.side.right",
+                category: .lighting,
+                text: "Side sun on camera right — turn the subject 45° into it for a sculpted key and catchlight.",
+                symbol: "sun.max.fill"
+            )
+        case .belowHorizon:
+            return CoachTip(
+                id: "sun.below",
+                category: .lighting,
+                text: "Sun is down — place the subject 1–2 steps from the brightest window or lamp.",
+                symbol: "lightbulb.fill"
+            )
+        case .indoor:
+            let side = snapshot.composition.brightestSide
+            if side != .center {
+                return CoachTip(
+                    id: "sun.indoor.\(side.rawValue)",
+                    category: .lighting,
+                    text: "Indoors — turn the subject 45° toward the bright \(side.displayName) window or lamp.",
+                    symbol: "lightbulb.fill"
+                )
+            }
+            return nil
+        case .front, .back, .unknown:
+            return nil
+        }
     }
 
     // MARK: - Framing rules

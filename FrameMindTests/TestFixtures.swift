@@ -36,7 +36,8 @@ enum TestFixtures {
         yaw: Double = 0,
         pitch: Double = 0,
         roll: Double = 0,
-        hasLandmarks: Bool = true
+        hasLandmarks: Bool = true,
+        eyes: FaceEyes? = nil
     ) -> FaceInfo {
         FaceInfo(
             id: id,
@@ -45,7 +46,8 @@ enum TestFixtures {
             pitchDegrees: pitch,
             rollDegrees: roll,
             confidence: 0.9,
-            hasLandmarks: hasLandmarks
+            hasLandmarks: hasLandmarks,
+            eyes: eyes
         )
     }
 
@@ -68,7 +70,10 @@ enum TestFixtures {
         lighting: LightingMetrics = TestFixtures.lighting(),
         compositionScore: Double = 0.8,
         imageSize: CGSize = TestFixtures.imageSize,
-        mirrored: Bool = false
+        mirrored: Bool = false,
+        surroundings: SurroundingsInfo = .empty,
+        composition: CompositionInfo = .neutral,
+        gaze: GazeInsight? = nil
     ) -> SceneSnapshot {
         SceneSnapshot(
             timestamp: 1,
@@ -81,7 +86,10 @@ enum TestFixtures {
             subjectCount: max(faces.count, poses.count),
             lighting: lighting,
             intent: intent,
-            compositionScore: compositionScore
+            compositionScore: compositionScore,
+            surroundings: surroundings,
+            composition: composition,
+            gaze: gaze
         )
     }
 

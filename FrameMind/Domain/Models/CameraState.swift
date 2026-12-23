@@ -70,6 +70,12 @@ struct OverlayOptions: Sendable, Equatable {
     /// Ghost skeleton of the suggested/selected pose plan.
     var showPosePlanGuide: Bool = true
     var showReticle: Bool = true
+    /// Leading lines, vanishing point, symmetry axis and natural-frame guides.
+    var showCompositionGuide: Bool = true
+    /// Eye markers and the suggested look target.
+    var showGazeGuide: Bool = true
+    /// Sun / key-light marker and shadow direction.
+    var showSunGuide: Bool = true
 }
 
 enum LockedParameter: String, CaseIterable, Identifiable, Sendable {
