@@ -16,7 +16,7 @@ struct PostShotFeedbackPill: View {
                 .foregroundStyle(FMTheme.accent)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text("SAVED TO FRAMEMIND")
+                Text(savedCaption)
                     .font(FMTheme.rounded(8.5, .bold))
                     .tracking(0.8)
                     .foregroundStyle(.white.opacity(0.56))
@@ -64,6 +64,13 @@ struct PostShotFeedbackPill: View {
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .accessibilityElement(children: .contain)
+    }
+
+    private var savedCaption: String {
+        if let lookName = feedback.lookName, !lookName.isEmpty {
+            return "SAVED · \(lookName.uppercased())"
+        }
+        return "SAVED TO FRAMEMIND"
     }
 }
 

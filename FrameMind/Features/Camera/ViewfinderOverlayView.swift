@@ -8,6 +8,7 @@ struct ViewfinderOverlayView: View {
     let options: OverlayOptions
     let motion: MotionSnapshot
     let tapFocusPoint: CGPoint?
+    let selectedPose: PosePreset?
 
     var body: some View {
         GeometryReader { proxy in
@@ -25,6 +26,16 @@ struct ViewfinderOverlayView: View {
                 if options.showHorizon, motion.isAvailable {
                     HorizonLevelLine(rollDegrees: motion.rollDegrees)
                         .position(x: viewSize.width / 2, y: viewSize.height * 0.5)
+                }
+
+                if options.showPosePlanGuide, let selectedPose {
+                    PosePlanCanvas(
+                        pose: selectedPose,
+                        primaryPose: snapshot?.primaryPose,
+                        imageSize: imageSize,
+                        viewSize: viewSize,
+                        mirrored: mirrored
+                    )
                 }
 
                 if let snapshot {
@@ -186,30 +197,71 @@ struct ReticleCorners: Shape {
     }
 }
 
-// MARK: - Pose guide (skeleton + ghost silhouette)
+// MARK: - Pose plan ghost (bundled pose library)
+
+/// Draws the suggested/selected pose plan as a dashed skeleton. It aligns to the
+/// detected body when there is one, otherwise it sits in a comfortable centered guide
+/// frame so the subject can step into the shape.
+struct PosePlanCanvas: View {
+    let pose: PosePreset
+    let primaryPose: SubjectPose?
+    let imageSize: CGSize
+    let viewSize: CGSize
+    let mirrored: Bool
+
+    var body: some View {
+        Canvas { context, _ in
+            let rect = targetRect
+            let points = PoseSkeleton.points(for: pose, in: rect)
+            PoseSkeleton.draw(
+                points: points,
+                in: &context,
+                color: FMTheme.rose.opacity(0.82),
+                lineWidth: 2.0,
+                dashed: true,
+                dotRadius: 2.9,
+                dotFill: FMTheme.rose.opacity(0.95)
+            )
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var targetRect: CGRect {
+        guard viewSize.width > 0, viewSize.height > 0 else { return .zero }
+
+        if let primaryPose {
+            let detected = CoordinateMapper.viewRect(
+                fromVisionRect: primaryPose.boundingBox,
+                imageSize: imageSize,
+                viewSize: viewSize,
+                mirrored: mirrored
+            )
+            guard detected.width > 4, detected.height > 4 else { return defaultRect }
+            return detected.insetBy(
+                dx: -max(detected.width * 0.08, 12),
+                dy: -max(detected.height * 0.06, 12)
+            )
+        }
+
+        return defaultRect
+    }
+
+    private var defaultRect: CGRect {
+        let width = min(viewSize.width * 0.56, viewSize.height * 0.40)
+        let height = min(viewSize.height * 0.70, width * 1.45)
+        let x = (viewSize.width - width) / 2
+        let y = (viewSize.height - height) * 0.54
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+}
+
+// MARK: - Pose guide (live skeleton + ghost silhouette)
 
 struct PoseGuideCanvas: View {
     let pose: SubjectPose
     let imageSize: CGSize
     let viewSize: CGSize
     let mirrored: Bool
-
-    private static let bones: [(BodyJoint, BodyJoint)] = [
-        (.nose, .neck),
-        (.neck, .leftShoulder),
-        (.neck, .rightShoulder),
-        (.leftShoulder, .leftElbow),
-        (.leftElbow, .leftWrist),
-        (.rightShoulder, .rightElbow),
-        (.rightElbow, .rightWrist),
-        (.neck, .leftHip),
-        (.neck, .rightHip),
-        (.leftHip, .rightHip),
-        (.leftHip, .leftKnee),
-        (.leftKnee, .leftAnkle),
-        (.rightHip, .rightKnee),
-        (.rightKnee, .rightAnkle)
-    ]
 
     var body: some View {
         Canvas { context, _ in
@@ -232,7 +284,7 @@ struct PoseGuideCanvas: View {
             )
             drawSilhouette(in: &context, rect: bodyRect)
 
-            for (start, end) in Self.bones {
+            for (start, end) in PoseSkeleton.bones {
                 guard let a = points[start], let b = points[end] else { continue }
                 var bone = Path()
                 bone.move(to: a)

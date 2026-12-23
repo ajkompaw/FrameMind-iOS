@@ -8,15 +8,21 @@ struct StyleSuggestion: Identifiable, Sendable, Equatable {
     var id: String { style.rawValue }
 }
 
-/// Ranks styles for the current scene. Base rankings come from `SceneIntent`; the
-/// on-device `LearnedProfile` then nudges styles the user has liked or picked before.
+/// Ranks styles for the current scene.
+///
+/// 1. Base weights come from the bundled `PhotographerKnowledgeBase`
+///    (`intentStyleWeights`), compiled from photographer guides, trend reports and
+///    open-dataset evidence. If the knowledge base is unavailable, the fallback
+///    ranking in `SceneIntent.baseStyleIDs` is used.
+/// 2. The on-device `LearnedProfile` then nudges styles the user has liked or picked.
 enum StyleRecommender {
-    private static let baseScores: [Double] = [1.0, 0.78, 0.6, 0.45]
+    private static let fallbackScores: [Double] = [1.0, 0.9, 0.82, 0.76, 0.7, 0.64, 0.58, 0.52, 0.46, 0.4, 0.34, 0.28, 0.22]
 
     static func suggestions(
         for intent: SceneIntent,
         profile: LearnedProfile,
-        limit: Int = 3
+        limit: Int = 3,
+        knowledge: PhotographerKnowledgeBase = .bundled
     ) -> [StyleSuggestion] {
         let baseIDs = intent.baseStyleIDs
         let preference = profile.preference(for: intent)
@@ -24,12 +30,12 @@ enum StyleRecommender {
 
         for style in PhotoStyle.allCases {
             let base: Double
-            if let index = baseIDs.firstIndex(of: style) {
-                base = baseScores[min(index, baseScores.count - 1)]
+            if let curatedWeight = knowledge.weight(for: style, intent: intent) {
+                base = curatedWeight
+            } else if let index = baseIDs.firstIndex(of: style) {
+                base = fallbackScores[min(index, fallbackScores.count - 1)]
             } else {
-                // Non-base styles can still surface when the user has a strong history
-                // with them in this scene.
-                base = 0.22 + intrinsicFit(style, intent) * 0.22
+                base = 0.20 + intrinsicFit(style, intent) * 0.16
             }
 
             var score = base
@@ -60,7 +66,8 @@ enum StyleRecommender {
         }
     }
 
-    /// Secondary fit for styles outside an intent's base list.
+    /// Secondary fit for styles missing from both the knowledge base and an intent's
+    /// fallback list.
     private static func intrinsicFit(_ style: PhotoStyle, _ intent: SceneIntent) -> Double {
         switch (style, intent) {
         case (.ruleOfThirds, .portraitCloseup), (.ruleOfThirds, .backlit):

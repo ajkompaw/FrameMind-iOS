@@ -8,14 +8,16 @@ final class AutoTunerTests: XCTestCase {
         style: PhotoStyle,
         hardware: CameraHardwareState = TestFixtures.hardware(),
         learned: ScenePreference? = nil,
-        t: TimeInterval
+        t: TimeInterval,
+        stylePrior: StylePrior? = nil
     ) -> AutoTuneInput {
         AutoTuneInput(
             snapshot: snapshot,
             style: style,
             hardware: hardware,
             learned: learned,
-            timestamp: t
+            timestamp: t,
+            stylePrior: stylePrior
         )
     }
 
@@ -234,5 +236,39 @@ final class AutoTunerTests: XCTestCase {
         // Low-light style zoom range is 1.0...1.2 and starts at 10% into that range (1.02 -> 1.0 after 0.05 quantization).
         XCTAssertEqual(zoom, 1.0, accuracy: 0.06)
         XCTAssertGreaterThan(ev, 0.4)
+    }
+
+    func testStylePriorSuppliesEVTableAndZoomRange() throws {
+        let face = TestFixtures.face(box: VisionRect(x: 0.4, y: 0.4, width: 0.2, height: 0.24))
+        let snapshot = TestFixtures.snapshot(
+            intent: .portraitCloseup,
+            faces: [face],
+            lighting: TestFixtures.lighting()
+        )
+        let prior = StylePrior(
+            style: PhotoStyle.cleanHeadshot.rawValue,
+            lightingEV: ["balanced": 0.33],
+            zoomRange: [1.4, 1.5],
+            lookID: "look_clean_headshot",
+            poseIDs: ["chinDown"],
+            sourceIDs: ["unsplash_lite"],
+            note: "test prior"
+        )
+
+        var tuner = AutoTuner()
+        let output = tuner.evaluate(
+            input(
+                snapshot: snapshot,
+                style: .cleanHeadshot,
+                hardware: TestFixtures.hardware(),
+                t: 0,
+                stylePrior: prior
+            )
+        )
+
+        // EV 0.33 quantizes to 0.3; zoom range 1.4...1.5 with a perfectly sized face
+        // starts at the midpoint 1.45 instead of the style's generic 1.7...2.6 range.
+        XCTAssertEqual(try XCTUnwrap(output.exposureBias), 0.3, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(output.targetZoom), 1.45, accuracy: 0.001)
     }
 }

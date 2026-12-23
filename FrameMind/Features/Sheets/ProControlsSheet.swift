@@ -274,8 +274,13 @@ struct ProControlsSheet: View {
                 isOn: overlayBinding(\.showHorizon)
             )
             toggleRow(
-                title: "Pose guide",
-                subtitle: "Skeleton and subtle silhouette on the primary subject.",
+                title: "Pose plan ghost",
+                subtitle: "Dashed skeleton of the suggested or chosen pose.",
+                isOn: overlayBinding(\.showPosePlanGuide)
+            )
+            toggleRow(
+                title: "Live pose skeleton",
+                subtitle: "Tracked joints and a subtle silhouette on the primary subject.",
                 isOn: overlayBinding(\.showPoseGuide)
             )
             toggleRow(
@@ -289,7 +294,16 @@ struct ProControlsSheet: View {
     // MARK: - Capture format
 
     private var captureCard: some View {
-        SheetCard(title: "Capture Format", symbol: "camera.fill") {
+        SheetCard(title: "Capture & Looks", symbol: "camera.fill") {
+            toggleRow(
+                title: "Apply look on capture",
+                subtitle: lookSubtitle,
+                isOn: Binding(
+                    get: { viewModel.autoGradeEnabled },
+                    set: { viewModel.setAutoGradeEnabled($0) }
+                )
+            )
+
             HStack(spacing: 8) {
                 ForEach(viewModel.availableCaptureFormats) { format in
                     captureFormatButton(for: format)
@@ -367,6 +381,13 @@ struct ProControlsSheet: View {
             return "Zoom is locked for manual control. Drag here or pinch the viewfinder."
         }
         return "AI Auto-Tune is off. Drag here or pinch the viewfinder to zoom."
+    }
+
+    private var lookSubtitle: String {
+        guard let look = viewModel.selectedLook else {
+            return "Pick a look in Aesthetic Studio. Saved HEIF/JPEG photos are graded; ProRAW stays raw."
+        }
+        return "\(look.name) · \(look.recipe.summary). Baked into saved HEIF/JPEG photos; ProRAW stays raw."
     }
 
     // MARK: - Ranges

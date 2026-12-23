@@ -7,6 +7,7 @@ struct CameraScreen: View {
     let viewModel: CameraViewModel
     @Environment(\.scenePhase) private var scenePhase
 
+    @State private var showAestheticSheet = false
     @State private var showProSheet = false
     @State private var showLearnedSheet = false
     @State private var pinchBaseZoom: CGFloat?
@@ -22,7 +23,8 @@ struct CameraScreen: View {
                     snapshot: viewModel.snapshot,
                     options: viewModel.overlayOptions,
                     motion: viewModel.motion.snapshot,
-                    tapFocusPoint: viewModel.tapFocusPoint
+                    tapFocusPoint: viewModel.tapFocusPoint,
+                    selectedPose: viewModel.selectedPosePlan
                 )
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
@@ -51,6 +53,14 @@ struct CameraScreen: View {
         }
         .onChange(of: scenePhase) { _, newPhase in
             viewModel.handleScenePhase(newPhase)
+        }
+        .sheet(isPresented: $showAestheticSheet) {
+            AestheticStudioSheet(viewModel: viewModel)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(28)
+                .presentationBackground(FMTheme.ink)
+                .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $showProSheet) {
             ProControlsSheet(viewModel: viewModel)
@@ -202,6 +212,7 @@ struct CameraScreen: View {
     private var topBar: some View {
         TopBarView(
             viewModel: viewModel,
+            openAesthetic: { showAestheticSheet = true },
             openPro: { showProSheet = true },
             openLearned: { showLearnedSheet = true }
         )

@@ -65,7 +65,10 @@ enum CaptureFormat: String, CaseIterable, Identifiable, Sendable {
 struct OverlayOptions: Sendable, Equatable {
     var showGrid: Bool = false
     var showHorizon: Bool = true
-    var showPoseGuide: Bool = true
+    /// Live skeleton tracked on the primary subject.
+    var showPoseGuide: Bool = false
+    /// Ghost skeleton of the suggested/selected pose plan.
+    var showPosePlanGuide: Bool = true
     var showReticle: Bool = true
 }
 
@@ -145,10 +148,13 @@ enum CameraStatus: Equatable, Sendable {
 struct PendingFeedback: Identifiable, Equatable {
     let id: UUID
     let style: PhotoStyle
+    /// Name of the bundled look that was baked into the saved photo, if grading ran.
+    let lookName: String?
 
-    init(eventID: UUID, style: PhotoStyle) {
+    init(eventID: UUID, style: PhotoStyle, lookName: String? = nil) {
         self.id = eventID
         self.style = style
+        self.lookName = lookName
     }
 }
 

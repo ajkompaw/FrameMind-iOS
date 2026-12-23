@@ -16,6 +16,8 @@ final class CameraViewModel {
     @ObservationIgnored let manager: CameraSessionManager
     @ObservationIgnored let repository: PreferenceRepository
     @ObservationIgnored let motion: MotionLevelManager
+    /// Bundled, cited photographer knowledge base (styles, EV tables, looks, poses, ideas).
+    @ObservationIgnored let knowledge: PhotographerKnowledgeBase
     @ObservationIgnored private let pipeline: SceneAnalysisPipeline
     @ObservationIgnored private var autoTuner = AutoTuner()
     @ObservationIgnored private var coachEngine = CoachEngine()
@@ -31,6 +33,8 @@ final class CameraViewModel {
     @ObservationIgnored private var lastCenterResetAt: TimeInterval = -.greatestFiniteMagnitude
     @ObservationIgnored private var lastStyleIntent: SceneIntent?
     @ObservationIgnored private var isUserStyleSelection = false
+    @ObservationIgnored private var isLookPinnedByUser = false
+    @ObservationIgnored private var isPosePinnedByUser = false
     @ObservationIgnored private let maximumUserZoom: CGFloat = 8.0
 
     // MARK: - Observable UI state
@@ -45,6 +49,13 @@ final class CameraViewModel {
     var locks = AutoTuneLocks()
     var overlayOptions = OverlayOptions()
     var captureFormat: CaptureFormat = .heif
+
+    /// When enabled, the active look's Core Image recipe is baked into saved photos.
+    var autoGradeEnabled = true
+    /// Look selected in Aesthetic Studio (auto-synced to the style unless pinned by the user).
+    var selectedLookID: String = ""
+    /// Pose plan shown as a ghost overlay and used for plan-specific coaching.
+    var selectedPosePlanID: String?
 
     var coachTip: CoachTip?
     var shutterRisk = false
@@ -69,11 +80,50 @@ final class CameraViewModel {
 
     // MARK: - Init
 
-    init(repository: PreferenceRepository) {
+    init(repository: PreferenceRepository, knowledge: PhotographerKnowledgeBase = .bundled) {
         self.repository = repository
+        self.knowledge = knowledge
         self.manager = CameraSessionManager()
         self.motion = MotionLevelManager()
         self.pipeline = SceneAnalysisPipeline()
+        if let look = knowledge.lookForStyle(.cinematicHalfBody) ?? knowledge.looks.first {
+            self.selectedLookID = look.id
+        }
+    }
+
+    // MARK: - Knowledge lookups & aesthetic context
+
+    var selectedLook: LookPreset? {
+        knowledge.look(id: selectedLookID)
+    }
+
+    var selectedPosePlan: PosePreset? {
+        guard let selectedPosePlanID else { return nil }
+        return knowledge.pose(id: selectedPosePlanID)
+    }
+
+    var aestheticInput: AestheticInput {
+        AestheticInput(
+            intent: snapshot?.intent ?? .general,
+            style: selectedStyle,
+            lighting: snapshot?.lighting.condition ?? .balanced,
+            hour: Calendar.current.component(.hour, from: Date())
+        )
+    }
+
+    /// Ranked aesthetic ideas for the current scene, style, light and time of day.
+    var aestheticIdeas: [AestheticIdea] {
+        AestheticAdvisor.suggestions(for: aestheticInput, knowledge: knowledge, limit: 6)
+    }
+
+    /// Ranked pose plans for the current scene and style.
+    var poseIdeas: [PosePreset] {
+        PoseAdvisor.suggestions(for: aestheticInput.intent, style: selectedStyle, knowledge: knowledge, limit: 4)
+    }
+
+    /// All bundled looks for the look picker.
+    var allLooks: [LookPreset] {
+        knowledge.looks
     }
 
     // MARK: - Derived readouts
@@ -266,13 +316,19 @@ final class CameraViewModel {
     private func handle(snapshot: SceneSnapshot) {
         self.snapshot = snapshot
         refreshStyleSuggestions(for: snapshot.intent, allowAutoSelect: true)
+        refreshPoseSuggestionIfNeeded()
         let now = CACurrentMediaTime()
         applyAutoTune(with: snapshot, now: now)
         evaluateCoach(for: snapshot, at: now)
     }
 
     private func refreshStyleSuggestions(for intent: SceneIntent, allowAutoSelect: Bool) {
-        let suggestions = StyleRecommender.suggestions(for: intent, profile: repository.profile, limit: 3)
+        let suggestions = StyleRecommender.suggestions(
+            for: intent,
+            profile: repository.profile,
+            limit: 3,
+            knowledge: knowledge
+        )
         styleSuggestions = suggestions
 
         guard allowAutoSelect else { return }
@@ -281,9 +337,13 @@ final class CameraViewModel {
         if intentChanged {
             lastStyleIntent = intent
             isUserStyleSelection = false
+            // A new scene gets a fresh pose suggestion; a pinned pose is respected
+            // until the scene itself changes.
+            isPosePinnedByUser = false
         }
         if !isUserStyleSelection, let top = suggestions.first, top.style != selectedStyle {
             selectedStyle = top.style
+            applyDefaultLookForSelectedStyle()
         }
     }
 
@@ -293,6 +353,11 @@ final class CameraViewModel {
         guard style != selectedStyle else { return }
         selectedStyle = style
         isUserStyleSelection = true
+        // Picking a style resets the look to that style's curated recipe, unless the
+        // user picks a look again afterwards.
+        isLookPinnedByUser = false
+        applyDefaultLookForSelectedStyle()
+        refreshPoseSuggestionIfNeeded()
         autoTuner.reset()
         Haptics.selection()
 
@@ -307,6 +372,67 @@ final class CameraViewModel {
         let now = CACurrentMediaTime()
         applyAutoTune(with: snapshot, now: now)
         evaluateCoach(for: snapshot, at: now)
+    }
+
+    // MARK: - Looks, poses & aesthetic context (Aesthetic Studio)
+
+    private func applyDefaultLookForSelectedStyle() {
+        guard !isLookPinnedByUser, let look = knowledge.lookForStyle(selectedStyle) else { return }
+        if selectedLookID != look.id {
+            selectedLookID = look.id
+        }
+    }
+
+    /// Pins a look from Aesthetic Studio. The look stays active across scene changes
+    /// until the user picks another style or another look.
+    func selectLook(_ lookID: String) {
+        guard let look = knowledge.look(id: lookID) else { return }
+        selectedLookID = look.id
+        isLookPinnedByUser = true
+        Haptics.selection()
+    }
+
+    func setAutoGradeEnabled(_ enabled: Bool) {
+        guard enabled != autoGradeEnabled else { return }
+        autoGradeEnabled = enabled
+        Haptics.selection()
+    }
+
+    /// Selects (or clears, when tapping the active one) a pose plan. Selecting a pose
+    /// turns on the ghost overlay so the subject can match the shape.
+    func selectPosePlan(_ poseID: String?) {
+        if let poseID {
+            guard knowledge.pose(id: poseID) != nil else { return }
+            if selectedPosePlanID == poseID {
+                selectedPosePlanID = nil
+                isPosePinnedByUser = true
+                Haptics.selection()
+            } else {
+                selectedPosePlanID = poseID
+                isPosePinnedByUser = true
+                overlayOptions.showPosePlanGuide = true
+                Haptics.selection()
+            }
+        } else {
+            selectedPosePlanID = nil
+            isPosePinnedByUser = true
+            Haptics.selection()
+        }
+
+        if let snapshot {
+            evaluateCoach(for: snapshot, at: CACurrentMediaTime())
+        }
+    }
+
+    /// Re-suggests the best pose plan for the current scene/style unless the user has
+    /// pinned or explicitly cleared the pose for this scene.
+    private func refreshPoseSuggestionIfNeeded() {
+        guard !isPosePinnedByUser else { return }
+        let intent = snapshot?.intent ?? .general
+        let top = PoseAdvisor.topSuggestion(for: intent, style: selectedStyle, knowledge: knowledge)
+        if top?.id != selectedPosePlanID {
+            selectedPosePlanID = top?.id
+        }
     }
 
     // MARK: - AI Auto-Tune
@@ -338,7 +464,8 @@ final class CameraViewModel {
             style: selectedStyle,
             hardware: hardware,
             learned: repository.profile.preference(for: snapshot.intent),
-            timestamp: now
+            timestamp: now,
+            stylePrior: knowledge.stylePrior(for: selectedStyle)
         )
         let output = autoTuner.evaluate(input)
 
@@ -371,7 +498,8 @@ final class CameraViewModel {
             snapshot: snapshot,
             motion: motion.snapshot,
             shutterDuration: hardware.shutterDuration,
-            timestamp: now
+            timestamp: now,
+            posePlan: selectedPosePlan
         )
         let tip = coachEngine.evaluate(input)
         if tip != coachTip {
@@ -544,6 +672,8 @@ final class CameraViewModel {
             self.styleSuggestions = []
             self.lastStyleIntent = nil
             self.isUserStyleSelection = false
+            self.isPosePinnedByUser = false
+            self.selectedPosePlanID = nil
             self.tapFocusPoint = nil
             self.manualExposureEnabled = false
             self.manualFocusEnabled = false
@@ -565,15 +695,46 @@ final class CameraViewModel {
         let formatAtCapture = captureFormat
         let snapshotAtCapture = snapshot
         let hardwareAtCapture = hardware
+        let lookAtCapture: LookPreset? = (autoGradeEnabled && captureFormat != .proRAW) ? selectedLook : nil
 
         Task { [weak self] in
             guard let self else { return }
             do {
                 let captured = try await self.manager.capturePhoto(format: formatAtCapture)
                 self.triggerFlash()
-                try await PhotoLibrarySaver.save(data: captured.data, format: captured.format)
 
-                if let thumbnail = Self.makeThumbnail(from: captured.data) {
+                // Bake the active bundled look into HEIF/JPEG captures. ProRAW stays
+                // untouched so the DNG remains a pure sensor negative.
+                let savedData: Data
+                let savedFormat: CaptureFormat
+                let appliedLookName: String?
+                if let lookAtCapture {
+                    // Grading is full-resolution Core Image work; keep it off the main
+                    // actor so the shutter/completion UI stays responsive.
+                    let recipe = lookAtCapture.recipe
+                    let sourceData = captured.data
+                    let sourceFormat = captured.format
+                    let graded = await Task.detached(priority: .userInitiated) {
+                        PhotoGrader.apply(recipe: recipe, to: sourceData, format: sourceFormat)
+                    }.value
+                    if let graded {
+                        savedData = graded
+                        savedFormat = captured.format
+                        appliedLookName = lookAtCapture.name
+                    } else {
+                        savedData = captured.data
+                        savedFormat = captured.format
+                        appliedLookName = nil
+                    }
+                } else {
+                    savedData = captured.data
+                    savedFormat = captured.format
+                    appliedLookName = nil
+                }
+
+                try await PhotoLibrarySaver.save(data: savedData, format: savedFormat)
+
+                if let thumbnail = Self.makeThumbnail(from: savedData) {
                     self.lastThumbnail = thumbnail
                 }
 
@@ -588,8 +749,9 @@ final class CameraViewModel {
                         compositionScore: snapshotAtCapture.compositionScore,
                         lighting: snapshotAtCapture.lighting
                     )
-                    self.showFeedback(for: eventID, style: styleAtCapture)
+                    self.showFeedback(for: eventID, style: styleAtCapture, lookName: appliedLookName)
                     self.refreshStyleSuggestions(for: snapshotAtCapture.intent, allowAutoSelect: false)
+                    self.refreshPoseSuggestionIfNeeded()
                 } else {
                     self.showToast("Saved to the FrameMind album.", style: .success)
                 }
@@ -632,9 +794,9 @@ final class CameraViewModel {
         }
     }
 
-    private func showFeedback(for eventID: UUID, style: PhotoStyle) {
+    private func showFeedback(for eventID: UUID, style: PhotoStyle, lookName: String?) {
         feedbackDismissTask?.cancel()
-        feedback = PendingFeedback(eventID: eventID, style: style)
+        feedback = PendingFeedback(eventID: eventID, style: style, lookName: lookName)
         feedbackDismissTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 6_500_000_000)
             guard !Task.isCancelled else { return }

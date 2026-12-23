@@ -39,6 +39,23 @@ struct CoachInput: Sendable, Equatable {
     let motion: MotionSnapshot
     let shutterDuration: TimeInterval
     let timestamp: TimeInterval
+    /// Optional active pose plan from the bundled pose library. When present, the
+    /// coach uses its photographer-written cue once lighting, angle and framing pass.
+    let posePlan: PosePreset?
+
+    init(
+        snapshot: SceneSnapshot,
+        motion: MotionSnapshot,
+        shutterDuration: TimeInterval,
+        timestamp: TimeInterval,
+        posePlan: PosePreset? = nil
+    ) {
+        self.snapshot = snapshot
+        self.motion = motion
+        self.shutterDuration = shutterDuration
+        self.timestamp = timestamp
+        self.posePlan = posePlan
+    }
 
     var shutterRisk: Bool {
         ShutterSafety.isAtRisk(shutterDuration)

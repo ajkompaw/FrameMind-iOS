@@ -10,6 +10,11 @@ build/
 *.xcresult
 *.xcuserstate
 
+# Python helpers (knowledge base build/analysis)
+__pycache__/
+*.pyc
+.venv/
+
 # macOS
 .DS_Store
 

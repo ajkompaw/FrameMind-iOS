@@ -144,7 +144,7 @@ struct LearnedStyleSheet: View {
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(FMTheme.accent)
                 .padding(.top, 2)
-            Text("Everything here lives in a local SwiftData store on this iPhone. No account, no analytics, no network calls.")
+            Text("Base suggestions start from the bundled photographer knowledge base. Your ratings and style picks are stored in a local SwiftData store on this iPhone — no account, no analytics, no network calls.")
                 .font(.system(size: 12))
                 .foregroundStyle(FMTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

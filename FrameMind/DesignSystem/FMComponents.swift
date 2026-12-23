@@ -51,11 +51,11 @@ struct GlassIconButton: View {
                         .tint(.white)
                 } else {
                     Image(systemName: symbol)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(isActive ? FMTheme.accent : Color.white)
                 }
             }
-            .frame(width: 42, height: 42)
+            .frame(width: 38, height: 38)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)

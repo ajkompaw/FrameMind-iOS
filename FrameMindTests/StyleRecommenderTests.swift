@@ -40,22 +40,28 @@ final class StyleRecommenderTests: XCTestCase {
         )
     }
 
-    func testEmptyProfileReturnsBaseRankingForHalfPortrait() {
+    func testEmptyProfileReturnsCuratedRankingForHalfPortrait() {
         let suggestions = StyleRecommender.suggestions(for: .portraitHalf, profile: .empty, limit: 3)
-        XCTAssertEqual(suggestions.map(\.style), [.cinematicHalfBody, .candid, .ruleOfThirds])
-        XCTAssertEqual(suggestions.first?.score ?? 0, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(suggestions.map(\.style), [.cinematicHalfBody, .softMinimal, .candid])
+        XCTAssertEqual(suggestions.first?.score ?? 0, 0.98, accuracy: 0.0001)
         XCTAssertFalse(suggestions.contains { $0.isLearnedFavorite })
     }
 
-    func testEmptyProfileBaseRankingForOtherScenes() {
+    func testEmptyProfileCuratedRankingForOtherScenes() {
         let closeup = StyleRecommender.suggestions(for: .portraitCloseup, profile: .empty)
-        XCTAssertEqual(closeup.map(\.style), [.cleanHeadshot, .cinematicHalfBody, .candid])
+        XCTAssertEqual(closeup.map(\.style), [.cleanHeadshot, .softMinimal, .cinematicHalfBody])
 
         let group = StyleRecommender.suggestions(for: .groupShot, profile: .empty)
-        XCTAssertEqual(group.map(\.style), [.group, .candid, .ruleOfThirds])
+        XCTAssertEqual(group.map(\.style), [.group, .candid, .y2kFlash])
 
         let general = StyleRecommender.suggestions(for: .general, profile: .empty)
-        XCTAssertEqual(general.map(\.style), [.ruleOfThirds, .street, .candid])
+        XCTAssertEqual(general.map(\.style), [.ruleOfThirds, .street, .goldenHour])
+
+        let fullBody = StyleRecommender.suggestions(for: .portraitFull, profile: .empty)
+        XCTAssertEqual(fullBody.map(\.style), [.fullBody, .street, .filmDiary])
+
+        let lowLight = StyleRecommender.suggestions(for: .lowLight, profile: .empty)
+        XCTAssertEqual(lowLight.map(\.style), [.lowLight, .moodyCinema, .y2kFlash])
     }
 
     func testLearnedAffinityPromotesCandidAndMarksItAsFavorite() throws {
@@ -83,7 +89,7 @@ final class StyleRecommenderTests: XCTestCase {
         let profile = LearnedProfile.compute(from: samples)
 
         let otherScene = StyleRecommender.suggestions(for: .groupShot, profile: profile, limit: 3)
-        XCTAssertEqual(otherScene.map(\.style), [.group, .candid, .ruleOfThirds])
+        XCTAssertEqual(otherScene.map(\.style), [.group, .candid, .y2kFlash])
         XCTAssertFalse(otherScene.contains { $0.isLearnedFavorite })
     }
 

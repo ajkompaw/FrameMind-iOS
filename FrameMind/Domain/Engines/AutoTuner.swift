@@ -7,6 +7,25 @@ struct AutoTuneInput: Sendable, Equatable {
     let hardware: CameraHardwareState
     let learned: ScenePreference?
     let timestamp: TimeInterval
+    /// Bundled photographer prior for the selected style (EV table, zoom range).
+    /// When `nil`, AutoTuner falls back to its generic rules.
+    let stylePrior: StylePrior?
+
+    init(
+        snapshot: SceneSnapshot,
+        style: PhotoStyle,
+        hardware: CameraHardwareState,
+        learned: ScenePreference?,
+        timestamp: TimeInterval,
+        stylePrior: StylePrior? = nil
+    ) {
+        self.snapshot = snapshot
+        self.style = style
+        self.hardware = hardware
+        self.learned = learned
+        self.timestamp = timestamp
+        self.stylePrior = stylePrior
+    }
 }
 
 struct AutoTuneOutput: Sendable, Equatable {
@@ -104,7 +123,7 @@ struct AutoTuner: Sendable {
 
     static func desiredZoom(_ input: AutoTuneInput) -> CGFloat {
         let style = input.style
-        let range = style.zoomRange
+        let range = input.stylePrior?.zoomRangeValue ?? style.zoomRange
         let snapshot = input.snapshot
         var base = (range.lowerBound + range.upperBound) / 2
 
@@ -154,7 +173,13 @@ struct AutoTuner: Sendable {
         let hardware = input.hardware
         var base: Float
 
-        if lighting.condition == .overexposed {
+        // Photographer knowledge base first: a per-style EV table keyed by the
+        // detected lighting condition (compiled from guides, trend reports and
+        // Unsplash/FiveK tone evidence). Fall back to generic lighting rules when
+        // no prior is supplied (for example in isolated unit tests).
+        if let priorEV = input.stylePrior?.lightingEV[Self.lightingKey(for: snapshot)] {
+            base = Float(priorEV)
+        } else if lighting.condition == .overexposed {
             base = -0.4
         } else if lighting.isBacklit {
             let subject = Float(lighting.subjectLuma ?? lighting.meanLuma)
@@ -177,6 +202,17 @@ struct AutoTuner: Sendable {
         let upper = min(hardware.maxExposureBias, 1.5)
         if lower > upper { return min(max(base, hardware.minExposureBias), hardware.maxExposureBias) }
         return min(max(base, lower), upper)
+    }
+
+    /// Maps a snapshot onto the knowledge base's `lightingEV` keys.
+    static func lightingKey(for snapshot: SceneSnapshot) -> String {
+        let lighting = snapshot.lighting
+        if lighting.condition == .overexposed { return LightingCondition.overexposed.rawValue }
+        if lighting.isBacklit { return LightingCondition.backlit.rawValue }
+        if lighting.isLowLight || snapshot.intent == .lowLight { return LightingCondition.lowLight.rawValue }
+        if lighting.condition == .harsh { return LightingCondition.harsh.rawValue }
+        if lighting.condition == .underexposed { return LightingCondition.underexposed.rawValue }
+        return LightingCondition.balanced.rawValue
     }
 
     static func focusTarget(_ input: AutoTuneInput) -> CGPoint? {

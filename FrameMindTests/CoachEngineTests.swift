@@ -180,6 +180,53 @@ final class CoachEngineTests: XCTestCase {
         XCTAssertTrue(result?.text.contains("Shift their weight") ?? false)
     }
 
+    func testPosePlanCueIsUsedWhenPoseCategoryWins() {
+        let face = TestFixtures.face(
+            box: VisionRect(x: 0.62, y: 0.65, width: 0.14, height: 0.14),
+            yaw: 0,
+            roll: 0
+        )
+        let pose = TestFixtures.pose(
+            box: VisionRect(x: 0.57, y: 0.2, width: 0.22, height: 0.58),
+            joints: [
+                .leftShoulder: TestFixtures.joint(0.70, 0.70),
+                .rightShoulder: TestFixtures.joint(0.60, 0.70)
+            ]
+        )
+        let snapshot = TestFixtures.snapshot(
+            intent: .portraitHalf,
+            faces: [face],
+            poses: [pose],
+            lighting: balanced
+        )
+        let plan = PosePreset(
+            id: "triangle",
+            name: "The Triangle",
+            vibe: "",
+            symbol: "figure.arms.open",
+            bestFor: [],
+            styles: [],
+            instruction: "",
+            coachingCue: "Weight on the back foot, one hand on the hip - make a triangle.",
+            cameraHint: nil,
+            avoid: "",
+            keypoints: [:],
+            sourceIDs: []
+        )
+        let coachInput = CoachInput(
+            snapshot: snapshot,
+            motion: TestFixtures.motion(),
+            shutterDuration: 1.0 / 125.0,
+            timestamp: 0,
+            posePlan: plan
+        )
+
+        let result = CoachEngine.candidateTip(for: coachInput)
+        XCTAssertEqual(result?.id, "pose.plan.triangle")
+        XCTAssertEqual(result?.text, plan.coachingCue)
+        XCTAssertEqual(result?.category, .pose)
+    }
+
     // MARK: - Stability / hysteresis
 
     func testTipNeedsStabilityBeforeFirstAppearance() {

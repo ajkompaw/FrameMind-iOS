@@ -179,8 +179,8 @@ struct CoachEngine: Sendable {
             return framing
         }
 
-        // 4. Pose
-        if let pose = poseTip(for: snapshot) {
+        // 4. Pose: a selected pose plan supplies the cue; otherwise use tracked landmarks.
+        if let pose = poseTip(for: snapshot, posePlan: input.posePlan) {
             return pose
         }
 
@@ -305,8 +305,20 @@ struct CoachEngine: Sendable {
 
     // MARK: - Pose rules
 
-    private static func poseTip(for snapshot: SceneSnapshot) -> CoachTip? {
+    private static func poseTip(for snapshot: SceneSnapshot, posePlan: PosePreset?) -> CoachTip? {
         guard snapshot.subjectCount == 1, let pose = snapshot.primaryPose else { return nil }
+
+        // A pose plan chosen/suggested from the bundled photographer pose library
+        // carries a concise, human-written cue (triangle, over-the-shoulder, etc.).
+        if let posePlan {
+            return CoachTip(
+                id: "pose.plan.\(posePlan.id)",
+                category: .pose,
+                text: posePlan.coachingCue,
+                symbol: posePlan.symbol
+            )
+        }
+
         let aspect = Double(snapshot.imageSize.width / max(snapshot.imageSize.height, 1))
 
         if let leftShoulder = pose.joint(.leftShoulder), let rightShoulder = pose.joint(.rightShoulder) {

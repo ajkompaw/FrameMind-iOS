@@ -3,14 +3,22 @@ import SwiftUI
 /// Brand mark + primary icon buttons + the live scene / lighting status strip.
 struct TopBarView: View {
     let viewModel: CameraViewModel
+    let openAesthetic: () -> Void
     let openPro: () -> Void
     let openLearned: () -> Void
 
     var body: some View {
         VStack(spacing: 10) {
-            HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 BrandMark()
-                Spacer(minLength: 6)
+                Spacer(minLength: 4)
+                GlassIconButton(
+                    symbol: "wand.and.stars",
+                    isActive: viewModel.autoGradeEnabled && viewModel.selectedLook != nil,
+                    accessibilityLabel: "Aesthetic Studio: looks, poses and ideas"
+                ) {
+                    openAesthetic()
+                }
                 GlassIconButton(
                     symbol: "square.grid.3x3",
                     isActive: viewModel.overlayOptions.showGrid,
@@ -51,8 +59,10 @@ struct BrandMark: View {
             .frame(width: 32, height: 32)
 
             Text("FrameMind")
-                .font(FMTheme.rounded(18, .bold))
+                .font(FMTheme.rounded(17, .bold))
                 .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
         }
         .shadow(color: .black.opacity(0.55), radius: 6, x: 0, y: 2)
         .accessibilityElement(children: .ignore)
